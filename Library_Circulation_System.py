@@ -23,7 +23,7 @@ class ReportType(Enum):
     MY_ACCOUNT = "MY_ACCOUNT"
 
 class User(ABC):
-    
+
     MAX_LOGIN_TRIES = 3
 
     def __init__(self, loginID: str, name: str):
@@ -258,7 +258,7 @@ class Book:
         return any(h.getPatron() is patron for h in self._holdRecords)
 
     def matches(self, title: str, author: str, fromYear: int, toYear: int) -> bool:
-        if title and title.lower() not in shelf._title.lower():
+        if title and title.lower() not in self._title.lower():
             return False
         if author and not any(author.lower() in a.lower() for a in self._authors):
             return False
@@ -270,9 +270,9 @@ class Book:
 
     def conflictsWith(self, other: 'Book') -> bool:
         """Returns True if these details differ from this copy's details, indicating a conflict."""
-        return (other.title != self._title
-                or other.authors != self._authors
-                or other.year != self._year)
+        return (other._title != self._title
+                or other._authors != self._authors
+                or other._year != self._year)
 
     def __eq__(self, other: Book) -> bool:
         if not isinstance(other, Book):
@@ -505,8 +505,7 @@ class LibraryController:
         self.lastMessage: str | None = None
 
     def login(self, loginID: str, password: str) -> bool:
-        #TODO: Implement login logic to authenticate the user based on loginID and password.
-        return True
+        raise NotImplementedError("login method is not implemented yet.")
 
     def logout(self) -> None:
         raise NotImplementedError("logout method is not implemented yet.")
@@ -515,9 +514,7 @@ class LibraryController:
         raise NotImplementedError("getCurrentUser method is not implemented yet.")
 
     def borrowBook(self, isbn: str, copyNumber: int) -> bool:
-        #TODO: Implement logic to borrow a book based on ISBN and copy number, updating the relevant records and returning True if successful, False otherwise.
-        self.lastMessage = "Book borrowed"
-        return True
+        raise NotImplementedError("borrowBook method is not implemented yet.")
 
     def returnBook(self, isbn: str, copyNumber: int) -> bool:
         raise NotImplementedError("returnBook method is not implemented yet.")
