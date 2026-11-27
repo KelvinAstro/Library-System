@@ -23,12 +23,18 @@ class ReportType(Enum):
     MY_ACCOUNT = "MY_ACCOUNT"
 
 class User(ABC):
+    
+    MAX_LOGIN_TRIES = 3
+
     def __init__(self, loginID: str, name: str):
         self.loginID = loginID
         self.name = name
 
         self._password = None
         self._address = None
+
+        self._failedLogins: int = 0
+        self._locked: bool = False
 
     def getloginID(self) -> str:
         return self.loginID
@@ -39,11 +45,32 @@ class User(ABC):
     def setName(self, name: str) -> None:
         self.name = name
 
+    def getFirstName(self) -> str:
+        return self.name.split()[0] if self.name.strip() else ""
+
+    def getLastName(self) -> str:
+        return self.name.split()[-1] if self.name.strip() else ""
+
+    def getRole(self) -> str:
+        pass
+
     def getAddress(self) -> str | None:
         return self._address
 
     def setAddress(self, address: str) -> None:
         self._address = address
+
+    def getPhone(self) -> str | None:
+        return self._phone
+
+    def setPhone(self, phone: str) -> None:
+        self._phone = phone
+
+    def getEmail(self) -> str | None:
+        return self._email
+
+    def setEmail(self, email: str) -> None:
+        self._email = email
 
     def getPassword(self) -> str | None:
         return self._password
@@ -51,8 +78,40 @@ class User(ABC):
     def setPassword(self, password: str) -> None:
         self._password = password
 
+    def isLocked(self) -> bool:
+        return self._locked
+
+    def getFailedLogins(self) -> int:
+        return self._failedLogins
+
     def verifyLogin(self, loginID: str, password: str) -> bool:
-        return self.loginID == loginID and self._password == password
+        if self._locked or loginID != self.loginID:
+            return False
+        if self._password is not None and password == self._password:
+            self._failedLogins = 0
+            return True
+        self.recordFailedLogin()
+        return False
+
+    def recordFailedLogin(self) -> bool:
+        self._failedLogins += 1
+        if self._failedLogins >= self.MAX_LOGIN_TRIES:
+            self._locked = True
+        return self._locked
+
+    def attemptsLeft(self) -> int:
+        return max(0, self.MAX_LOGIN_TRIES - self._failedLogins)
+
+    def resetPassword(self, newPassword: str) -> None:
+        self._password = newPassword
+        self.unlock()
+
+    def unlock(self) -> None:
+        self._locked = False
+        self._failedLogins = 0
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.loginID!r}, {self.name!r})"
 
 
 class Patron(User):
@@ -173,9 +232,15 @@ class Book:
     def getShelf(self) -> str | None:
         return self._shelf
 
-    def setShelf(self, shelf: str) -> None:
+    def setShelf(self, shelf: str) -> bool:
         """Move this book to shelf. The shelf decides: Flase if it refuses"""
-        self._shelf = shelf
+        if shelf is self._shelf:
+            return False
+        if shelf is None:
+            if self._shelf is not None:
+                self._shelf.removeBook(self)
+                return True
+        return shelf.addBook(self)
 
     def getCurrentLoan(self) -> LoanRecord | None:
         return self._loanRecord
@@ -190,7 +255,7 @@ class Book:
         self._holdRecords = holds
 
     def isHeldBy(self, patron: Patron) -> bool:
-        return self.hold is not None and self._hold.getPatron() is patron
+        return any(h.getPatron() is patron for h in self._holdRecords)
 
     def matches(self, title: str, author: str, fromYear: int, toYear: int) -> bool:
         if title and title.lower() not in shelf._title.lower():
@@ -261,7 +326,7 @@ class Shelf:
             return False
         self._books.remove(book)
         if book._shelf is self:
-            book.shelf = None
+            book._shelf = None
         return True
 
 
