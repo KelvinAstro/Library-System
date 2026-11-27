@@ -32,6 +32,8 @@ class User(ABC):
 
         self._password = None
         self._address = None
+        self._email = None
+        self._phone = None
 
         self._failedLogins: int = 0
         self._locked: bool = False
@@ -52,7 +54,10 @@ class User(ABC):
         return self.name.split()[-1] if self.name.strip() else ""
 
     def getRole(self) -> str:
-        pass
+            if isinstance(self, Librarian):
+                return "Librarian"
+            else:
+                return "Patron"
 
     def getAddress(self) -> str | None:
         return self._address
@@ -138,8 +143,7 @@ class Patron(User):
         return [loan for loan in self._loans if loan.isActive()]
 
     def canBorrow(self) -> bool:
-        #TODO: Implement logic to determine if the patron can borrow more books based on active loans and fines.
-        return True
+        raise NotImplementedError("canBorrow method is not implemented yet.")
 
     def canPlaceHold(self, isbn: str) -> bool:
         raise NotImplementedError("canPlaceHold method is not implemented yet.")
