@@ -66,7 +66,7 @@ def load_library(path: str | Path) -> Library:
     shelves: dict[str, Shelf] = {}
     shelf: Shelf | None
 
-    for row in connection.execute("SELECT * FROM shelves ORDER BY isbn, copy_number"):
+    for row in connection.execute("SELECT * FROM shelves ORDER BY shelf_id"):
         shelf = Shelf(row["shelf_id"])
         shelves[row["shelf_id"]] = shelf
         library.getShelves().append(shelf)
