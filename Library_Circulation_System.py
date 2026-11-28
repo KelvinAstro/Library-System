@@ -556,73 +556,502 @@ class ReportGenerator:
         raise NotImplementedError("_myAccount method is not implemented yet.")
 
 
+PATRON_REPORTS = {ReportType.MY_BORROWED_BOOKS, ReportType.MY_HOLDS, ReportType.MY_ACCOUNT}
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+PHONE_PATTERN = re.compile(r"^\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}$")
+MONEY_PATTERN = re.compile(r"^\$?\d{1,7}(\.\d{1,2})?$")
+
+
 class LibraryController:
+    CASH_MAX = 500.00
+
     def __init__(self, library: Library):
         self._library = library
         self._reportGenerator = ReportGenerator(library)
 
         self._currentUser: User | None = None
         self.lastMessage: str | None = None
+        self.sentEmails: List[tuple[str, str, str]] = []
 
-    def login(self, loginID: str, password: str) -> bool:
-        raise NotImplementedError("login method is not implemented yet.")
+    def _fail(self, message: str) -> bool:
+        self.lastMessage = message
+        return False
 
-    def logout(self) -> None:
-        raise NotImplementedError("logout method is not implemented yet.")
+    def _ok(self, message: str) -> bool:
+        self.lastMessage = message
+        return True
 
-    def getCurrentUser(self) -> User | None:
-        raise NotImplementedError("getCurrentUser method is not implemented yet.")
-
-    def borrowBook(self, isbn: str, copyNumber: int) -> bool:
-        raise NotImplementedError("borrowBook method is not implemented yet.")
-
-    def returnBook(self, isbn: str, copyNumber: int) -> bool:
-        raise NotImplementedError("returnBook method is not implemented yet.")
-
-    def placeHold(self, isbn: str) -> bool:
-        raise NotImplementedError("placeHold method is not implemented yet.")
-
-    def renewBook(self, isbn: str, copyNumber: int) -> bool:
-        raise NotImplementedError("renewBook method is not implemented yet.")
-
-    def searchBooks(self, title: str, author: str, fromYear: int, toYear: int) -> List[Book]:
-        raise NotImplementedError("searchBooks method is not implemented yet.")
-
-    def payFine(self, amount: float) -> None:
-        raise NotImplementedError("payFine method is not implemented yet.")
-
-
-
-
-    def nextDay(self) -> None:
-        raise NotImplementedError("nextDay method is not implemented yet.")
-
-    def addBook(self, isbn: str, title: str, authors: List[str], year: int, shelfID: str) -> bool:
-        raise NotImplementedError("addBook method is not implemented yet.")
-
-    def removeBook(self, isbn: str, copyNumber: int) -> bool:
-        raise NotImplementedError("removeBook method is not implemented yet.")
-
-    def moveBook(self, isbn: str, copyNumber: int, newShelfID: str) -> bool:
-        raise NotImplementedError("moveBook method is not implemented yet.")
-
-    def addPatron(self, loginID: str, name: str) -> bool:
-        raise NotImplementedError("addPatron method is not implemented yet.")
-
-    def updatePatron(self, loginID: str, name: str) -> bool:
-        raise NotImplementedError("updatePatron method is not implemented yet.")
-
-    def deletePatron(self, loginID: str) -> bool:
-        raise NotImplementedError("deletePatron method is not implemented yet.")
-
-    def generateReport(self, reportType: ReportType, criteria: str) -> str:
-        raise NotImplementedError("generateReport method is not implemented yet.")
+    @staticmethod
+    def _validateEntry(text) -> bool:
+        return text is not None and str(text).strip() != ""
 
     def _isLibrarian(self) -> bool:
-        raise NotImplementedError("_isLibrarian method is not implemented yet.")
+        return isinstance(self._currentUser, Librarian)
 
     def _currentPatron(self) -> Patron | None:
         return self._currentUser if isinstance(self._currentUser, Patron) else None
+
+    def _requireLibrarian(self) -> bool:
+        if self._currentUser is None:
+            return self._fail("Please log in first.")
+        if not self._isLibrarian():
+            return self._fail("Access denied: this is a librarian-only function.")
+        return True
+
+    def _requirePatron(self) -> Patron | None:
+        if self._currentUser is None:
+            self._fail("Please log in first.")
+            return None
+        patron = self._currentPatron()
+        if patron is None:
+            self._fail("This function is for patrons. Librarians use the 'for patron' version.")
+        return patron
+
+    def _today(self) -> date:
+        return self._library.getCurrentDate()
+
+    def _findCopy(self, isbn: str, copyNumber) -> Book | None:
+        if not self._validateEntry(isbn) or not self._validateEntry(copyNumber):
+            self._fail("Enter the ISBN and copy number. Blank or space-only entries are not accepted.")
+            return None
+        try:
+            copyNumber = int(str(copyNumber).strip())
+        except ValueError:
+            self._fail(f"Copy number '{copyNumber}' must be a whole number.")
+            return None
+        book = self._library.findBook(str(isbn).strip(), copyNumber)
+        if book is None:
+            self._fail(f"No book with ISBN {str(isbn).strip()}, copy {copyNumber} is in the collection.")
+        return book
+
+    def login(self, loginID: str, password: str) -> bool:
+        if not self._validateEntry(loginID) or not password:
+            return self._fail("Enter both a username and a password.")
+        user = self._library.findUser(loginID.strip())
+        if user is None:
+            return self._fail(f"Invalid username: '{loginID.strip()}' was not found.")
+        if user.isLocked():
+            return self._fail("This account is locked after 3 failed attempts. Use 'Forgot password' or see a librarian.")
+        if user.verifyLogin(loginID.strip(), password):
+            self._currentUser = user
+            return self._ok(f"Welcome, {user.getFirstName()}.")
+        if user.isLocked():
+            return self._fail("Wrong password. The account is now locked after 3 failed attempts.")
+        left = user.attemptsLeft()
+        return self._fail(f"Wrong password. {left} attempt{'s' if left != 1 else ''} left before the account is locked.")
+
+    def logout(self) -> None:
+        self._currentUser = None
+        self.lastMessage = "You have been logged out."
+
+    def getCurrentUser(self) -> User | None:
+        return self._currentUser
+
+    def recoverUsername(self, email: str) -> bool:
+        if not self._validateEntry(email):
+            return self._fail("Enter the email address on your account.")
+        if not EMAIL_PATTERN.match(email.strip()):
+            return self._fail(f"'{email.strip()}' is not a valid email address.")
+        user = self._library.findUserByEmail(email)
+        if user is not None:
+            self.sentEmails.append((user.getEmail(), "Your LCS username", f"Your username is {user.getloginID()}."))
+        return self._ok("If that email is on file, the username has been sent to it.")
+
+    def resetPassword(self, loginID: str, email: str) -> bool:
+        if not self._validateEntry(loginID) or not self._validateEntry(email):
+            return self._fail("Enter both your username and email address.")
+        user = self._library.findUser(loginID.strip())
+        if user is not None and (user.getEmail() or "").lower() == email.strip().lower():
+            temp = "Tmp-" + secrets.token_hex(3)
+            user.resetPassword(temp)
+            self.sentEmails.append((user.getEmail(), "LCS password reset", f"Your temporary password is {temp}."))
+        return self._ok("If the username and email match an account, a temporary password has been sent.")
+
+    def borrowBook(self, isbn: str, copyNumber: int) -> bool:
+        patron = self._requirePatron()
+        return False if patron is None else self._borrowFor(patron, isbn, copyNumber)
+
+    def borrowForPatron(self, patronID: str, isbn: str, copyNumber: int) -> bool:
+        if not self._requireLibrarian():
+            return False
+        patron = self.findPatron(patronID)
+        return False if patron is None else self._borrowFor(patron, isbn, copyNumber)
+
+    def _borrowFor(self, patron: Patron, isbn: str, copyNumber: int) -> bool:
+        book = self._findCopy(isbn, copyNumber)
+        if book is None:
+            return False
+        status = book.getStatus()
+        if status in (BookStatus.ON_LOAN, BookStatus.ON_LOAN_AND_ON_HOLD):
+            return self._fail(f"'{book.getTitle()}' copy {book.getCopyNumber()} is already checked out. You can place a hold instead.")
+        if status == BookStatus.ON_HOLD and not book.isHeldBy(patron):
+            return self._fail(f"'{book.getTitle()}' copy {book.getCopyNumber()} is on hold for another patron.")
+        if status in (BookStatus.LOST, BookStatus.DAMAGED, BookStatus.IN_REPAIR):
+            return self._fail(f"'{book.getTitle()}' copy {book.getCopyNumber()} is {status.value} and cannot be borrowed.")
+        if patron.getFines() > Patron.FINE_LIMIT:
+            return self._fail(f"No borrow: unpaid fines of ${patron.getFines():.2f} are over the ${Patron.FINE_LIMIT:.2f} limit.")
+        if len(patron.activeLoans()) >= Patron.MAX_LOANS:
+            return self._fail(f"{patron.getName()} already has {Patron.MAX_LOANS} books checked out.")
+
+        if status == BookStatus.ON_HOLD:
+            for hold in [h for h in book.getHolds() if h.getPatron() is patron]:
+                book.getHolds().remove(hold)
+                patron.removeHold(hold)
+
+        loan = LoanRecord(patron, book, self._today())
+        patron.addLoan(loan)
+        book.setCurrentLoan(loan)
+        book.setStatus(BookStatus.ON_LOAN)
+        return self._ok(f"'{book.getTitle()}' copy {book.getCopyNumber()} checked out to {patron.getName()}. "
+                        f"Due back {loan.getDueDate():%b %d, %Y}.")
+
+    def returnBook(self, isbn: str, copyNumber: int) -> bool:
+        if self._currentUser is None:
+            return self._fail("Please log in first.")
+        book = self._findCopy(isbn, copyNumber)
+        if book is None:
+            return False
+        loan = book.getCurrentLoan()
+        if loan is None or not loan.isActive():
+            return self._fail(f"'{book.getTitle()}' copy {book.getCopyNumber()} is not checked out.")
+        patron = loan.getPatron()
+        if not self._isLibrarian() and patron is not self._currentUser:
+            return self._fail("This book is not checked out to you.")
+
+        today = self._today()
+        fine = loan.calculateFine(today)
+        days = loan.daysLate(today)
+        loan.close(today)
+        book.setCurrentLoan(None)
+        if fine > 0:
+            patron.addFine(fine)
+
+        holds = book.getHolds()
+        if holds:
+            holds[0].recordCall(today)
+            book.setStatus(BookStatus.ON_HOLD)
+            note = f" On hold: call {holds[0].getPatron().getName()} (call date recorded)."
+        else:
+            book.setStatus(BookStatus.ON_SHELF)
+            note = ""
+
+        message = f"'{book.getTitle()}' copy {book.getCopyNumber()} returned by {patron.getName()}.{note}"
+        if fine > 0:
+            message += f" Late fee: ${fine:.2f} ({days} day{'s' if days != 1 else ''} late)."
+        if patron.getFines() > 0:
+            message += f" Unpaid fine warning: {patron.getName()} now owes ${patron.getFines():.2f}"
+            message += ", so borrowing is blocked." if patron.getFines() > Patron.FINE_LIMIT else "."
+        return self._ok(message)
+
+    def renewBook(self, isbn: str, copyNumber: int) -> bool:
+        patron = self._requirePatron()
+        if patron is None:
+            return False
+        book = self._findCopy(isbn, copyNumber)
+        if book is None:
+            return False
+        loan = patron.findLoan(book.getISBN(), book.getCopyNumber())
+        if loan is None:
+            return self._fail("This book is not checked out to you.")
+        if book.getHolds():
+            return self._fail("Cannot renew: another patron has placed a hold on this book.")
+        if not loan.renew():
+            return self._fail("Cannot renew: this loan has already been renewed once.")
+        return self._ok(f"Renewed. New due date: {loan.getDueDate():%b %d, %Y}.")
+
+    def placeHold(self, isbn: str) -> bool:
+        patron = self._requirePatron()
+        if patron is None:
+            return False
+        if not self._validateEntry(isbn):
+            return self._fail("Enter the ISBN of the book. Blank or space-only entries are not accepted.")
+        isbn = isbn.strip()
+        copies = self._library.findCopies(isbn)
+        if not copies:
+            return self._fail(f"No book with ISBN {isbn} is in the collection.")
+        title = copies[0].getTitle()
+        if patron.hasBorrowed(isbn):
+            return self._fail(f"You already have '{title}' checked out.")
+        if patron.hasHold(isbn):
+            return self._fail(f"You already have a hold on '{title}'.")
+        if any(c.getStatus() == BookStatus.ON_SHELF for c in copies):
+            return self._fail(f"'{title}' is on the shelf. Borrow it instead of placing a hold.")
+        if len(patron.getHolds()) >= Patron.MAX_HOLDS:
+            return self._fail(f"You already have {Patron.MAX_HOLDS} books on hold.")
+        if patron.getFines() > Patron.FINE_LIMIT:
+            return self._fail(f"Cannot place a hold: unpaid fines of ${patron.getFines():.2f} are over the limit.")
+        if len(patron.activeLoans()) >= Patron.MAX_LOANS:
+            return self._fail(f"Cannot place a hold: you already have {Patron.MAX_LOANS} books checked out.")
+        candidates = [c for c in copies if c.getStatus() == BookStatus.ON_LOAN]
+        if not candidates:
+            return self._fail(f"Every copy of '{title}' is already on hold or unavailable.")
+        book = min(candidates, key=lambda c: c.getCurrentLoan().getDueDate())
+        hold = HoldRecord(patron, book, self._today())
+        book.getHolds().append(hold)
+        patron.addHold(hold)
+        book.setStatus(BookStatus.ON_LOAN_AND_ON_HOLD)
+        return self._ok(f"Hold placed on '{title}' copy {book.getCopyNumber()}, due back "
+                        f"{book.getCurrentLoan().getDueDate():%b %d, %Y}.")
+
+    def searchBooks(self, title: str, author: str, fromYear: int, toYear: int) -> List[Book]:
+        if not self._validateEntry(title) and not self._validateEntry(author):
+            self._fail("Enter a title or an author.")
+            return []
+        found = [b for b in self._library.allBooks()
+                 if b.matches((title or "").strip(), (author or "").strip(), fromYear, toYear)]
+        found.sort(key=lambda b: (b.getTitle().lower(), b.getCopyNumber()))
+        self.lastMessage = f"{len(found)} cop{'y' if len(found) == 1 else 'ies'} found." if found else "No books found."
+        return found
+
+    def searchBooksBy(self, field: str, term: str, sortBy: str = "title") -> List[Book]:
+        if not self._validateEntry(term):
+            self._fail("Enter a search term. Blank or space-only searches are not accepted.")
+            return []
+        term = term.strip().lower()
+        tests = {"isbn": lambda b: b.getISBN().replace("-", "") == term.replace("-", ""),
+                 "title": lambda b: term in b.getTitle().lower(),
+                 "author": lambda b: any(term in a.lower() for a in b.getAuthors())}
+        if field not in tests:
+            self._fail(f"Unknown search field '{field}'.")
+            return []
+        keys = {"title": lambda b: b.getTitle().lower(), "author": lambda b: b.getAuthors()[0].split()[-1].lower(),
+                "year": lambda b: b.getYear(), "year-desc": lambda b: -b.getYear()}
+        found = sorted((b for b in self._library.allBooks() if tests[field](b)),
+                       key=lambda b: (keys.get(sortBy, keys["title"])(b), b.getCopyNumber()))
+        self.lastMessage = f"{len(found)} cop{'y' if len(found) == 1 else 'ies'} found." if found else f"No books found for {field} = '{term}'."
+        return found
+
+    def payFine(self, amount, patronID: str | None = None, confirmDonation: bool = False) -> float | None:
+        if self._currentUser is None:
+            self._fail("Please log in first.")
+            return None
+        if self._isLibrarian():
+            patron = self.findPatron(patronID or "")
+        else:
+            patron = self._currentPatron()
+        if patron is None:
+            return None
+        text = "" if amount is None else str(amount).strip()
+        if not text:
+            self._fail("No amount entered. Enter the cash amount received, for example 1.80.")
+            return None
+        if not MONEY_PATTERN.match(text):
+            self._fail(f"Invalid amount: '{text}' is not a dollar amount. Use digits with up to two decimals.")
+            return None
+        value = float(text.replace("$", ""))
+        if value <= 0:
+            self._fail("The payment amount must be greater than $0.00.")
+            return None
+        if patron.getFines() <= 0:
+            self._fail(f"{patron.getName()} has no unpaid fines.")
+            return None
+        if value > self.CASH_MAX:
+            self._fail(f"Wrong amount? ${value:,.2f} is over the ${self.CASH_MAX:,.2f} cash limit for one payment. No payment was recorded.")
+            return None
+        if value > patron.getFines() and not confirmDonation:
+            self._fail(f"${value:.2f} is more than the ${patron.getFines():.2f} owed. Confirm to record the extra as a donation.")
+            return None
+        donation = patron.payFine(value)
+        message = f"Payment of ${value:.2f} accepted. Remaining balance: ${patron.getFines():.2f}."
+        if donation:
+            message += f" ${donation:.2f} recorded as a donation."
+        self.lastMessage = message
+        return patron.getFines()
+
+    def nextDay(self) -> bool:
+        if not self._requireLibrarian():
+            return False
+        if self._library.hasRunNextDayToday():
+            return self._fail("Next-day was already run today. Running it again would advance the library date twice.")
+        self._library.advanceDate()
+        today = self._today()
+        expired = 0
+        for hold in self._library.allHolds():
+            if hold.isExpired(today):
+                book = hold.getBook()
+                book.getHolds().remove(hold)
+                hold.getPatron().removeHold(hold)
+                if book.getStatus() == BookStatus.ON_HOLD:
+                    book.setStatus(BookStatus.ON_SHELF)
+                elif book.getStatus() == BookStatus.ON_LOAN_AND_ON_HOLD:
+                    book.setStatus(BookStatus.ON_LOAN)
+                expired += 1
+        overdue = sum(1 for loan in self._library.allLoans() if loan.isOverdue(today))
+        self._library.recordNextDayRun()
+        return self._ok(f"Library date is now {today:%b %d, %Y}. Expired holds removed: {expired}. Overdue books: {overdue}.")
+
+    def addBook(self, isbn: str, title: str, authors: List[str], year: int, shelfID: str) -> bool:
+        if not self._requireLibrarian():
+            return False
+        if not all(self._validateEntry(v) for v in (isbn, title, year, shelfID)) or not authors:
+            return self._fail("Please fill in every field.")
+        isbn, title = isbn.strip(), title.strip()
+        shelf = self._library.findShelf(shelfID.strip())
+        if shelf is None:
+            return self._fail(f"Shelf {shelfID} does not exist.")
+        if shelf.isFull():
+            return self._fail(f"Shelf {shelf.getShelfID()} is full ({Shelf.MAX_CAPACITY} books).")
+        book = Book(isbn, title, list(authors), int(year), self._library.nextCopyNumber(isbn))
+        existing = self._library.findCopies(isbn)
+        if existing and existing[0].conflictsWith(book):
+            return self._fail(f"ISBN {isbn} is already used for a different title, author, or year.")
+        shelf.addBook(book)
+        book.setShelf(shelf)
+        return self._ok(f"Added '{title}' as copy {book.getCopyNumber()} on shelf {shelf.getShelfID()}.")
+
+    def removeBook(self, isbn: str, copyNumber: int) -> bool:
+        if not self._requireLibrarian():
+            return False
+        book = self._findCopy(isbn, copyNumber)
+        if book is None:
+            return False
+        if book.getCurrentLoan() is not None:
+            return self._fail("This copy is checked out. It must be returned before it can be removed.")
+        for hold in list(book.getHolds()):
+            hold.getPatron().removeHold(hold)
+        if book.getShelf() is not None:
+            book.getShelf().removeBook(book)
+        return self._ok(f"Removed '{book.getTitle()}' copy {book.getCopyNumber()}.")
+
+    def moveBook(self, isbn: str, copyNumber: int, newShelfID: str) -> bool:
+        if not self._requireLibrarian():
+            return False
+        book = self._findCopy(isbn, copyNumber)
+        if book is None:
+            return False
+        if not self._validateEntry(newShelfID):
+            return self._fail("Enter the new shelf ID.")
+        newShelf = self._library.findShelf(newShelfID.strip())
+        if newShelf is None:
+            return self._fail(f"Shelf {newShelfID.strip()} does not exist.")
+        oldShelf = book.getShelf()
+        if newShelf is oldShelf:
+            return self._fail(f"The book is already on shelf {newShelf.getShelfID()}.")
+        if newShelf.isFull():
+            return self._fail(f"Shelf {newShelf.getShelfID()} is full ({Shelf.MAX_CAPACITY} books).")
+        if oldShelf is not None:
+            oldShelf.removeBook(book)
+        newShelf.addBook(book)
+        book.setShelf(newShelf)
+        return self._ok(f"Moved '{book.getTitle()}' copy {book.getCopyNumber()} to shelf {newShelf.getShelfID()}.")
+
+    def updateBookStatus(self, isbn: str, copyNumber: int, status: BookStatus) -> bool:
+        if not self._requireLibrarian():
+            return False
+        book = self._findCopy(isbn, copyNumber)
+        if book is None:
+            return False
+        allowed = {BookStatus.ON_SHELF, BookStatus.LOST, BookStatus.DAMAGED, BookStatus.IN_REPAIR}
+        if status not in allowed:
+            return self._fail("Loan and hold statuses are set automatically by borrowing, returning, and holds.")
+        if book.getStatus() not in allowed:
+            return self._fail(f"This copy is {book.getStatus().value}. Check it in first.")
+        old = book.getStatus()
+        book.setStatus(status)
+        return self._ok(f"Status of '{book.getTitle()}' copy {book.getCopyNumber()} changed from {old.value} to {status.value}.")
+
+    def findPatron(self, cardOrName: str) -> Patron | None:
+        if not self._validateEntry(cardOrName):
+            self._fail("Enter a library card number or patron name. Blank or space-only entries are not accepted.")
+            return None
+        text = cardOrName.strip()
+        patron = self._library.findPatronByCard(text)
+        if patron is None:
+            user = self._library.findUser(text)
+            patron = user if isinstance(user, Patron) else None
+        if patron is None:
+            matches = [p for p in self._library.allPatrons() if p.getName().lower() == text.lower()]
+            if len(matches) > 1:
+                self._fail("More than one patron has that name. Use the library card number.")
+                return None
+            patron = matches[0] if matches else None
+        if patron is None:
+            self._fail(f"No patron matches '{text}'.")
+        return patron
+
+    def searchPatrons(self, lastName: str) -> List[Patron]:
+        if not self._requireLibrarian():
+            return []
+        if not self._validateEntry(lastName):
+            self._fail("Enter a last name to search.")
+            return []
+        found = self._library.findPatronsByLastName(lastName)
+        self.lastMessage = (f"{len(found)} patron{'s' if len(found) != 1 else ''} found." if found
+                            else f"Patron does not exist: no patron with last name '{lastName.strip()}'.")
+        return found
+
+    def addPatron(self, loginID: str, name: str, password: str | None = None, address: str | None = None,
+                  phone: str | None = None, email: str | None = None) -> bool:
+        if not self._requireLibrarian():
+            return False
+        if not self._validateEntry(loginID) or not self._validateEntry(name):
+            return self._fail("Login ID and name are required.")
+        if self._library.findUser(loginID.strip()) is not None:
+            return self._fail(f"Login ID '{loginID.strip()}' is already taken.")
+        if phone and not PHONE_PATTERN.match(phone.strip()):
+            return self._fail(f"'{phone}' is not a valid 10-digit phone number.")
+        if email and not EMAIL_PATTERN.match(email.strip()):
+            return self._fail(f"'{email}' is not a valid email address.")
+        patron = Patron(loginID.strip(), name.strip(), self._library.nextPatronNumber(), password,
+                        address, phone and phone.strip(), email and email.strip())
+        self._library.addUser(patron)
+        return self._ok(f"Patron {patron.getName()} added with patron number {patron.getPatronNumber()}, "
+                        f"library card {patron.getCardNumber()}.")
+
+    def updatePatron(self, loginID: str, name: str | None = None, address: str | None = None,
+                     phone: str | None = None, email: str | None = None) -> bool:
+        if not self._requireLibrarian():
+            return False
+        user = self._library.findUser((loginID or "").strip())
+        if not isinstance(user, Patron):
+            return self._fail(f"Patron does not exist: '{loginID}'.")
+        if name is not None and not self._validateEntry(name):
+            return self._fail("Name cannot be blank.")
+        if phone is not None and not PHONE_PATTERN.match(phone.strip()):
+            return self._fail(f"'{phone}' is not a valid 10-digit phone number.")
+        if email is not None and not EMAIL_PATTERN.match(email.strip()):
+            return self._fail(f"'{email}' is not a valid email address.")
+        if address is not None and not self._validateEntry(address):
+            return self._fail("Address cannot be blank.")
+        changes = []
+        for label, new, get, set_ in (("name", name, user.getName, user.setName), ("address", address, user.getAddress, user.setAddress),
+                                      ("phone", phone, user.getPhone, user.setPhone), ("email", email, user.getEmail, user.setEmail)):
+            if new is not None and new.strip() != (get() or ""):
+                changes.append(f"{label}: {get()} -> {new.strip()}")
+                set_(new.strip())
+        if not changes:
+            return self._fail("No changes were made.")
+        return self._ok(f"Patron {user.getName()} updated ({'; '.join(changes)}).")
+
+    def deletePatron(self, loginID: str) -> bool:
+        if not self._requireLibrarian():
+            return False
+        user = self._library.findUser((loginID or "").strip())
+        if not isinstance(user, Patron):
+            return self._fail(f"Patron does not exist: '{loginID}'.")
+        if user.activeLoans():
+            return self._fail(f"Cannot delete {user.getName()}: {len(user.activeLoans())} book(s) still checked out.")
+        for hold in list(user.getHolds()):
+            book = hold.getBook()
+            book.getHolds().remove(hold)
+            if not book.getHolds():
+                if book.getStatus() == BookStatus.ON_LOAN_AND_ON_HOLD:
+                    book.setStatus(BookStatus.ON_LOAN)
+                elif book.getStatus() == BookStatus.ON_HOLD:
+                    book.setStatus(BookStatus.ON_SHELF)
+            user.removeHold(hold)
+        self._library.removeUser(user)
+        return self._ok(f"Patron {user.getName()} ({user.getCardNumber()}) deleted.")
+
+    def generateReport(self, reportType: ReportType, criteria: str) -> str:
+        if self._currentUser is None:
+            self._fail("Please log in first.")
+            return ""
+        if not self._isLibrarian() and reportType not in PATRON_REPORTS:
+            self._fail("Access denied: this report is for librarians.")
+            return ""
+        return self._reportGenerator.generate(reportType, criteria, self._currentUser)
+
         
 class LibrarySystem:
     def __init__(self, controller: LibraryController):
