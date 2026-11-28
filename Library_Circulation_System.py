@@ -412,32 +412,39 @@ class LoanRecord:
 
 
 class HoldRecord:
-
-    HOLD_DAYS: int = 3
+    HOLD_DAYS = 3
 
     def __init__(self, patron: Patron, book: Book, holdDate: date):
-        self._patron: Patron = patron
-        self._book: Book = book
-        self._holdDate: date = holdDate
+        self._patron = patron
+        self._book = book
+        self._holdDate = holdDate
         self._callDate: date | None = None
 
     def getPatron(self) -> Patron:
         return self._patron
 
     def getBook(self) -> Book:
-        raise NotImplementedError("getBook method is not implemented yet.")
+        return self._book
 
     def getHoldDate(self) -> date:
-        raise NotImplementedError("getHoldDate method is not implemented yet.")
+        return self._holdDate
 
     def getCallDate(self) -> date | None:
-        raise NotImplementedError("getCallDate method is not implemented yet.")
+        return self._callDate
 
     def recordCall(self, callDate: date) -> None:
-        raise NotImplementedError("recordCall method is not implemented yet.")
+        if callDate < self._holdDate:
+            raise ValueError('Call date cannot precede hold date.')
+        if self._callDate is None:
+            self._callDate = callDate
+
+    def getExpirationDate(self) -> date:
+        # Apply the stated three-day limit to both hold statuses.
+        return self._holdDate + timedelta(days=self.HOLD_DAYS)
 
     def isExpired(self, today: date) -> bool:
-        raise NotImplementedError("isExpired method is not implemented yet.")
+        return today >= self.getExpirationDate()
+
 
 
 class Library:
