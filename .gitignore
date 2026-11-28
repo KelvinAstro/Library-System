@@ -1,2 +1,4 @@
 __pycache__/
 test_lcs.py
+test_db.py
+test_app.py
