@@ -31,7 +31,7 @@ def build_library() -> Library:
     library.getShelves().append(Shelf("A1"))
     library.getShelves().append(Shelf("B1"))
 
-    library.getShelves()[0].addBook(Book("978-0441172719", "Dune", ["Herbert"], 1965, library))
+    library.getShelves()[0].addBook(Book("978-0441172719", "Dune", ["Herbert"], 1965, 1))
 
     patron = Patron("Test", "Test Patron", library.nextPatronNumber())
     patron.setPassword("pw")
@@ -52,7 +52,8 @@ def open_library(path: str | Path) -> Library:
 library: Library = open_library(DATABASE_PATH)
 controller = LibraryController(library)
 
-def persist(library: Library, controller: LibraryController) -> str | None:
+def persist() -> str | None:
+    global library, controller
     try:
         db.save_library(library, DATABASE_PATH)
         return None
@@ -169,6 +170,11 @@ def librarian_required(view: Callable[..., Page]) -> Callable[..., Page]:
     return wrapper
 
 
+@app.route("/")
+def index() -> Page:
+    return redirect(url_for("menu" if current_user() else "login"))
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login() -> Page:
     message: Message | None = None
@@ -202,19 +208,6 @@ def logout() -> Page:
 @login_required
 def menu() -> Page:
     return render_template("menu.html")
-
-@app.route("/borrow", methods=["GET", "POST"])
-@login_required
-def borrow() -> Page:
-    message: Message | None = None
-    if request.method == "POST":
-        try:
-            copy_number: int = to_integer(request.form.get("copyNumber"), "Copy number")
-            _result, message = call(controller.borrowBook,
-                          request.form.get("isbn", "").strip(), copy_number)
-        except ValueError as error:
-            message = bad_input(error)
-    return render_template("borrow.html", msg=message)
 
 @app.route("/borrow", methods=["GET", "POST"])
 @login_required

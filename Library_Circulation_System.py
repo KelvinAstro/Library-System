@@ -7,6 +7,8 @@ from typing import Callable, Dict, List, Tuple
 import re
 import secrets
 
+from werkzeug.security import check_password_hash, generate_password_hash
+
 
 class BookStatus(Enum):
     ON_SHELF = "ON_SHELF"
@@ -86,7 +88,8 @@ class User(ABC):
         return self._password
 
     def setPassword(self, password: str) -> None:
-        self._password = password
+        """Store a hash of the password, never the plain text."""
+        self._password = generate_password_hash(password)
 
     def isLocked(self) -> bool:
         return self._locked
@@ -97,7 +100,7 @@ class User(ABC):
     def verifyLogin(self, loginID: str, password: str) -> bool:
         if self._locked or loginID != self.loginID:
             return False
-        if self._password is not None and password == self._password:
+        if self._password is not None and check_password_hash(self._password, password):
             self._failedLogins = 0
             return True
         self.recordFailedLogin()
@@ -113,7 +116,7 @@ class User(ABC):
         return max(0, self.MAX_LOGIN_TRIES - self._failedLogins)
 
     def resetPassword(self, newPassword: str) -> None:
-        self._password = newPassword
+        self.setPassword(newPassword)
         self.unlock()
 
     def unlock(self) -> None:
