@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons %}
+{% block title %}Search for Books{% endblock %}
+{% block content %}
+  <h1>Search for Books</h1>
+  <p class="op">LibraryController.searchBooks(title, author, fromYear, toYear) : List&lt;Book&gt;</p>
+  <p class="hint">Enter a title (or part of one) or one author. A year range is optional.</p>
+  <form method="post" autocomplete="off">
+    <div class="row"><label for="title">Title contains</label>
+      <input type="text" id="title" name="title" value="{{ form.title or '' }}"></div>
+    <div class="row"><label for="author">Author</label>
+      <input type="text" id="author" name="author" value="{{ form.author or '' }}"></div>
+    <div class="row inline">
+      <div><label for="fromYear">From year</label>
+        <input type="number" id="fromYear" name="fromYear" value="{{ form.fromYear or '' }}"></div>
+      <div><label for="toYear">To year</label>
+        <input type="number" id="toYear" name="toYear" value="{{ form.toYear or '' }}"></div>
+    </div>
+    {{ buttons('Search') }}
+  </form>
+  {{ message(msg) }}
+  {% if books %}
+    <table>
+      <tr><th>Title</th><th>Author(s)</th><th>Year</th><th>ISBN</th><th>Copy</th><th>Status</th></tr>
+      {% for b in books %}
+      <tr><td>{{ b.title }}</td><td>{{ b.authors }}</td><td>{{ b.year }}</td>
+          <td>{{ b.isbn }}</td><td>{{ b.copy }}</td><td>{{ b.status }}</td></tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+{% endblock %}

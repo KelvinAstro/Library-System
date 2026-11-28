@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Main Menu{% endblock %}
+{% set patron_items = [
+  ('borrow', 'Borrow a Book'), ('return_book', 'Return a Book'),
+  ('hold', 'Put a Book on Hold'), ('renew', 'Renew a Book'),
+  ('search', 'Search for Books'), ('pay', 'Pay Overdue Charges'),
+  ('report', 'Print Report')] %}
+{% set librarian_items = [
+  ('add_book', 'Add a Book'), ('remove_book', 'Remove a Book'),
+  ('move_book', 'Move a Book'), ('patrons', 'Add/Delete a Patron'),
+  ('next_day', 'Activate Next-Day'), ('report', 'Print Report')] %}
+{% macro menu_list(items) %}
+  <ul class="menu">
+    {% for endpoint, label in items %}
+      <li><a class="button secondary" href="{{ url_for(endpoint) }}">{{ label }}</a></li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+{% block content %}
+  <h1>Main Menu</h1>
+  <p class="op">LibrarySystem.showMenu(user : User) : void</p>
+  <p class="hint">Choose what you want to do.</p>
+  {% if librarian %}
+    <h2>Librarian functions</h2>
+    {{ menu_list(librarian_items) }}
+    <h2>Patron functions</h2>
+    {{ menu_list(patron_items[:6]) }}
+  {% else %}
+    <h2>Patron functions</h2>
+    {{ menu_list(patron_items) }}
+  {% endif %}
+  <div class="actions"><a class="button" href="{{ url_for('logout') }}">Logout</a></div>
+{% endblock %}

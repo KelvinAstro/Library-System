@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons, isbn_copy %}
+{% block title %}Move a Book{% endblock %}
+{% block content %}
+  <h1>Move a Book</h1>
+  <p class="op">LibraryController.moveBook(isbn, copyNumber, newShelfID) : boolean</p>
+  <p class="hint">Enter the book and the shelf it is moving to.</p>
+  <form method="post" autocomplete="off">
+    {{ isbn_copy() }}
+    <div class="row"><label for="shelfID">New shelf ID</label>
+      <input type="text" id="shelfID" name="shelfID" placeholder="B1" required value="{{ request.form.shelfID or '' }}"></div>
+    {{ buttons('Move Book') }}
+  </form>
+  {{ message(msg) }}
+{% endblock %}

@@ -1,17 +1,13 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Borrow Book</title>
-</head>
-<body>
-    <h1>Borrow Book</h1>
-    <form method="POST">
-        <label>ISBN:<input name="isbn" required></label><br>
-        <label>Copy Number:<input name="copyNumber" type="number" min="1" required></label><br>
-        <button type="submit">Borrow</button>
-    </form>
-    {% if message %}
-        <p>{{ message }}</p>
-    {% endif %}
-</body>
-</html>
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons, isbn_copy %}
+{% block title %}Borrow a Book{% endblock %}
+{% block content %}
+  <h1>Borrow a Book</h1>
+  <p class="op">LibraryController.borrowBook(isbn, copyNumber) : boolean</p>
+  <p class="hint">Enter the ISBN and copy number printed inside the book.</p>
+  <form method="post" autocomplete="off">
+    {{ isbn_copy() }}
+    {{ buttons('Borrow') }}
+  </form>
+  {{ message(msg) }}
+{% endblock %}

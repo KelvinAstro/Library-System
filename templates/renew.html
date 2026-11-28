@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons, isbn_copy, loans_table %}
+{% block title %}Renew a Book{% endblock %}
+{% block content %}
+  <h1>Renew a Book</h1>
+  <p class="op">LibraryController.renewBook(isbn, copyNumber) : boolean</p>
+  <p class="hint">A book can be renewed once, and only if no one has it on hold.</p>
+  <form method="post" autocomplete="off">
+    {{ isbn_copy() }}
+    {{ buttons('Renew') }}
+  </form>
+  {{ message(msg) }}
+  {{ loans_table(loans, loans_error) }}
+{% endblock %}

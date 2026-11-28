@@ -1,0 +1,43 @@
+{# Shared pieces used by the page templates. #}
+
+{% macro message(msg) %}
+  {% if msg %}<div class="msg {{ msg.kind }}" role="status">{{ msg.text }}</div>{% endif %}
+{% endmacro %}
+
+{% macro buttons(submit) %}
+  <div class="actions">
+    <button type="submit">{{ submit }}</button>
+    <button type="reset" class="secondary">Clear</button>
+    <a class="button secondary" href="{{ url_for('menu') }}">Cancel</a>
+  </div>
+{% endmacro %}
+
+{% macro isbn_copy() %}
+  <div class="row inline">
+    <div><label for="isbn">ISBN</label>
+      <input type="text" id="isbn" name="isbn" required value="{{ request.form.isbn or '' }}"></div>
+    <div><label for="copyNumber">Copy number</label>
+      <input type="number" id="copyNumber" name="copyNumber" min="1" required value="{{ request.form.copyNumber or '' }}"></div>
+  </div>
+{% endmacro %}
+
+{# "My borrowed books" table. Clicking a row fills the ISBN and copy number. #}
+{% macro loans_table(loans, loans_error) %}
+  <h2>My borrowed books</h2>
+  {% if loans_error %}
+    <div class="msg err">{{ loans_error }}</div>
+  {% elif not loans %}
+    <p class="hint">You have no books on loan.</p>
+  {% else %}
+    <p class="hint">Click a row to fill in the ISBN and copy number.</p>
+    <table>
+      <tr><th>Title</th><th>ISBN</th><th>Copy</th><th>Due</th><th>Status</th></tr>
+      {% for l in loans %}
+      <tr class="pick" onclick='document.getElementById("isbn").value={{ l.isbn|tojson }};document.getElementById("copyNumber").value={{ l.copy|tojson }};'>
+        <td>{{ l.title }}</td><td>{{ l.isbn }}</td><td>{{ l.copy }}</td>
+        <td>{{ l.due or '' }}</td><td>{{ l.status }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+{% endmacro %}

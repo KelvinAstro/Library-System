@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message %}
+{% block title %}Activate Next-Day{% endblock %}
+{% block content %}
+  <h1>Activate Next-Day</h1>
+  <p class="op">LibraryController.nextDay() : void</p>
+  {% if today %}<p>Current library date: <strong>{{ today.strftime('%b %d, %Y') }}</strong></p>{% endif %}
+  {% if step == 'start' %}
+    <p class="hint">This moves the library date forward one day and runs the end-of-day updates:
+      expired holds are removed and overdue loans are marked. It cannot be undone.</p>
+    <form method="post" class="actions">
+      <button type="submit">Activate Next-Day</button>
+      <a class="button secondary" href="{{ url_for('menu') }}">Cancel</a>
+    </form>
+  {% elif step == 'confirm' %}
+    <div class="msg info">Are you sure you want to end the day? This cannot be undone.</div>
+    <form method="post" class="actions">
+      <button type="submit" name="confirm" value="yes">Yes, activate</button>
+      <a class="button secondary" href="{{ url_for('next_day') }}">No, go back</a>
+    </form>
+  {% else %}
+    {{ message(msg) }}
+    <div class="actions"><a class="button" href="{{ url_for('menu') }}">Back to Main Menu</a></div>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons %}
+{% block title %}Add/Delete a Patron{% endblock %}
+{% block content %}
+  <h1>Add/Delete a Patron</h1>
+  <p class="op">LibraryController.addPatron(loginID, name) / deletePatron(loginID) : boolean</p>
+  <p class="hint">Choose an action. Delete needs only the loginID.</p>
+  <form method="post" autocomplete="off">
+    <div class="row"><label for="action">Action</label>
+      <select id="action" name="action" onchange="document.getElementById('name').disabled = (this.value === 'delete');">
+        <option value="add" {% if request.form.action != 'delete' %}selected{% endif %}>Add</option>
+        <option value="delete" {% if request.form.action == 'delete' %}selected{% endif %}>Delete</option>
+      </select></div>
+    <div class="row"><label for="loginID">Login ID</label>
+      <input type="text" id="loginID" name="loginID" value="{{ request.form.loginID or '' }}"></div>
+    <div class="row"><label for="name">Name</label>
+      <input type="text" id="name" name="name" value="{{ request.form.name or '' }}" {% if request.form.action == 'delete' %}disabled{% endif %}></div>
+    {{ buttons('Save') }}
+  </form>
+  {{ message(msg) }}
+{% endblock %}

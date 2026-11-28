@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons, isbn_copy %}
+{% block title %}Remove a Book{% endblock %}
+{% block content %}
+  <h1>Remove a Book</h1>
+  <p class="op">LibraryController.removeBook(isbn, copyNumber) : boolean</p>
+  <p class="hint">Removing a copy cannot be undone.</p>
+  <form method="post" autocomplete="off">
+    {{ isbn_copy() }}
+    {{ buttons('Remove Book') }}
+  </form>
+  {{ message(msg) }}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message %}
+{% block title %}Logout{% endblock %}
+{% block content %}
+  <h1>Logout</h1>
+  <p class="op">LibraryController.logout() : void</p>
+  {% if msg and msg.kind == 'err' %}
+    {{ message(msg) }}
+  {% else %}
+    <div class="msg ok" role="status">{{ msg.text if msg else 'You have been logged out. Your session has ended.' }}</div>
+  {% endif %}
+  <div class="actions"><a class="button" href="{{ url_for('login') }}">Back to Login</a></div>
+{% endblock %}

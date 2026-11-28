@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons, isbn_copy, loans_table %}
+{% block title %}Return a Book{% endblock %}
+{% block content %}
+  <h1>Return a Book</h1>
+  <p class="op">LibraryController.returnBook(isbn, copyNumber) : boolean</p>
+  <p class="hint">Select a book from your list below, or type its ISBN and copy number.</p>
+  <form method="post" autocomplete="off">
+    {{ isbn_copy() }}
+    {{ buttons('Return') }}
+  </form>
+  {{ message(msg) }}
+  {{ loans_table(loans, loans_error) }}
+{% endblock %}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}LCS{% endblock %} - Library Circulation System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header id="topbar">
+    <a class="brand" href="{{ url_for('index') }}">Library Circulation System</a>
+    <span id="session">
+      {% if user %}
+        {{ user.getloginID() }} ({{ 'Librarian' if librarian else 'Patron' }})
+        {% if today %}&nbsp;|&nbsp; Library date: {{ today.strftime('%b %d, %Y') }}{% endif %}
+        <a class="button secondary" href="{{ url_for('menu') }}">Main Menu</a>
+        <a class="button secondary" href="{{ url_for('logout') }}">Logout</a>
+      {% endif %}
+    </span>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

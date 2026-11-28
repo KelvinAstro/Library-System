@@ -1,0 +1,91 @@
+/* LCS web UI: same simple, minimal styling as the Submission 2 prototype */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  color: #222;
+  background: #f4f4f4;
+}
+
+#topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #1f3a68;
+  color: #fff;
+}
+.brand { font-weight: bold; color: #fff; text-decoration: none; }
+#session a.button { margin-left: 12px; }
+
+main {
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 20px 24px;
+  background: #fff;
+  border: 1px solid #ccc;
+}
+
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 20px 0 8px; }
+.op { color: #777; font-size: 12px; font-family: monospace; margin: 0 0 14px; }
+.hint { color: #555; font-size: 13px; margin: 0 0 14px; }
+
+form .row { margin-bottom: 12px; }
+label { display: block; font-size: 13px; margin-bottom: 3px; }
+input[type=text], input[type=password], input[type=number], select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #999;
+  font-size: 15px;
+}
+.inline { display: flex; gap: 10px; }
+.inline > div { flex: 1; }
+
+button, a.button {
+  display: inline-block;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid #1f3a68;
+  background: #1f3a68;
+  color: #fff;
+  cursor: pointer;
+  text-decoration: none;
+}
+button.secondary, a.button.secondary { background: #fff; color: #1f3a68; }
+.actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+.menu { list-style: none; padding: 0; margin: 0; }
+.menu li { margin-bottom: 6px; }
+.menu a.button { display: block; width: 100%; text-align: left; }
+
+.msg { padding: 10px 12px; margin: 14px 0 0; border: 1px solid; }
+.msg.ok { background: #e9f6ec; border-color: #2e7d32; color: #1b5e20; }
+.msg.err { background: #fdecea; border-color: #c62828; color: #8e1c1c; }
+.msg.info { background: #eef3fb; border-color: #1f3a68; color: #1f3a68; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+th, td { border: 1px solid #ccc; padding: 5px 8px; text-align: left; }
+th { background: #eee; }
+tr.pick { cursor: pointer; }
+tr.pick:hover { background: #f1f5fb; }
+
+pre.report {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  background: #fafafa;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  main { margin: 12px; padding: 16px; }
+  .inline { flex-direction: column; gap: 0; }
+  .inline > div { margin-bottom: 12px; }
+}

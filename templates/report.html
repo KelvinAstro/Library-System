@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons %}
+{% block title %}Print Report{% endblock %}
+{% block content %}
+  <h1>Print Report</h1>
+  <p class="op">LibraryController.generateReport(reportType, criteria) : String</p>
+  <p class="hint">
+    {% if librarian %}Choose a report. For period reports enter a date range such as 2026-11-01 to 2026-11-20; for others enter a shelf ID or loginID.
+    {% else %}Choose a report about your account.{% endif %}
+  </p>
+  <form method="post" autocomplete="off">
+    <div class="row"><label for="reportType">Report</label>
+      <select id="reportType" name="reportType">
+        {% for t in types %}
+          <option value="{{ t.name }}" {% if request.form.reportType == t.name %}selected{% endif %}>{{ t.value.replace('_', ' ').title() }}</option>
+        {% endfor %}
+      </select></div>
+    {% if librarian %}
+    <div class="row"><label for="criteria">Criteria</label>
+      <input type="text" id="criteria" name="criteria" placeholder="2026-11-01 to 2026-11-20" value="{{ request.form.criteria or '' }}"></div>
+    {% endif %}
+    {{ buttons('Show Report') }}
+  </form>
+  {{ message(msg) }}
+  {% if report %}<pre class="report">{{ report }}</pre>{% endif %}
+{% endblock %}

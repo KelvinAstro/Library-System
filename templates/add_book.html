@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons %}
+{% block title %}Add a Book{% endblock %}
+{% block content %}
+  <h1>Add a Book</h1>
+  <p class="op">LibraryController.addBook(isbn, title, authors, year, shelfID) : boolean</p>
+  <p class="hint">The system assigns the next copy number and sets the book ON_SHELF.</p>
+  <form method="post" autocomplete="off">
+    <div class="row"><label for="isbn">ISBN</label>
+      <input type="text" id="isbn" name="isbn" value="{{ request.form.isbn or '' }}"></div>
+    <div class="row"><label for="title">Title</label>
+      <input type="text" id="title" name="title" value="{{ request.form.title or '' }}"></div>
+    <div class="row"><label for="authors">Author(s), separated by commas</label>
+      <input type="text" id="authors" name="authors" value="{{ request.form.authors or '' }}"></div>
+    <div class="row inline">
+      <div><label for="year">Year</label>
+        <input type="number" id="year" name="year" value="{{ request.form.year or '' }}"></div>
+      <div><label for="shelfID">Shelf ID</label>
+        <input type="text" id="shelfID" name="shelfID" placeholder="A1" value="{{ request.form.shelfID or '' }}"></div>
+    </div>
+    {{ buttons('Add Book') }}
+  </form>
+  {{ message(msg) }}
+{% endblock %}
