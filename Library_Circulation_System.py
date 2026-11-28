@@ -4,6 +4,8 @@ from abc import ABC
 from datetime import date, timedelta
 from enum import Enum
 from typing import Callable, Dict, List, Tuple
+import re
+import secrets
 
 
 class BookStatus(Enum):
@@ -549,32 +551,196 @@ class Library:
 
 
 class ReportGenerator:
-    def __init__(self, library: Library):
-        self._library = library
+    """Builds every report as one plain-text string.
+    LibraryController.generateReport() passes the request here; the
+    controller decides who may run which report, so this class only
+    builds the text."""
+
+    def __init__(self, library: Library) -> None:
+        self._library: Library = library
 
     def generate(self, reportType: ReportType, criteria: str, user: User) -> str:
-        raise NotImplementedError("generateReport method is not implemented yet.")
+        """Pick the private method for this ReportType and return its text.
+        criteria is "2026-11-01 to 2026-11-20" for a period, a shelfID for
+        BOOKS_ON_SHELF, a loginID for BOOKS_ON_HOLD and PATRON_INFO, and
+        ignored for the MY_ reports (they use user)."""
+        criteria = criteria.strip()
+
+        if reportType in (ReportType.BORROWED_IN_PERIOD,
+                          ReportType.RETURNED_IN_PERIOD):
+            period: tuple[date, date] | None = self._parsePeriod(criteria)
+            if period is None:
+                return ("Please give the period as two dates, "
+                        "for example 2026-11-01 to 2026-11-20.")
+            fromDate: date = period[0]
+            toDate: date = period[1]
+            if reportType == ReportType.BORROWED_IN_PERIOD:
+                return self._booksBorrowed(fromDate, toDate)
+            return self._booksReturned(fromDate, toDate)
+
+        if reportType == ReportType.BOOKS_ON_SHELF:
+            return self._booksOnShelf(criteria)
+        if reportType == ReportType.BOOKS_ON_HOLD:
+            return self._booksOnHold(criteria)
+        if reportType == ReportType.PATRON_INFO:
+            return self._patronInfo(criteria)
+
+        patron: Patron | None = self._patronFor(user)
+        if patron is None:
+            return "This report is only for a patron account."
+        if reportType == ReportType.MY_BORROWED_BOOKS:
+            return self._myBorrowedBooks(patron)
+        if reportType == ReportType.MY_HOLDS:
+            return self._myHolds(patron)
+        if reportType == ReportType.MY_ACCOUNT:
+            return self._myAccount(patron)
+
+        return f"Unknown report type: {reportType}."
+
+    # --- Reports from the design class diagram ---
 
     def _booksBorrowed(self, fromDate: date, toDate: date) -> str:
-        raise NotImplementedError("_booksBorrowed method is not implemented yet.")
+        """Books whose loanDate is between fromDate and toDate (inclusive)."""
+        title: str = f"Books borrowed from {fromDate} to {toDate}"
+        lines: List[str] = []
+        for loan in self._library.allLoans():
+            loanDate: date = loan.getLoanDate()
+            if fromDate <= loanDate <= toDate:
+                lines.append(f"{self._describeBook(loan.getBook())}, "
+                             f"borrowed {loanDate} by "
+                             f"{loan.getPatron().getloginID()}")
+        return self._buildReport(title, lines, "No books were borrowed in this period.")
 
     def _booksReturned(self, fromDate: date, toDate: date) -> str:
-        raise NotImplementedError("_booksReturned method is not implemented yet.")
+        """Books whose returnDate is between fromDate and toDate (inclusive)."""
+        title: str = f"Books returned from {fromDate} to {toDate}"
+        lines: List[str] = []
+        for loan in self._library.allLoans():
+            returnDate: date | None = loan.getReturnDate()
+            if returnDate is not None and fromDate <= returnDate <= toDate:
+                lines.append(f"{self._describeBook(loan.getBook())}, "
+                             f"returned {returnDate} by "
+                             f"{loan.getPatron().getloginID()}")
+        return self._buildReport(title, lines, "No books were returned in this period.")
 
     def _booksOnShelf(self, shelfID: str) -> str:
-        raise NotImplementedError("_booksOnShelf method is not implemented yet.")
+        """Every book on one shelf, with its status."""
+        shelf: Shelf | None = self._library.findShelf(shelfID)
+        if shelf is None:
+            return f"No shelf {shelfID}."
+        title: str = (f"Books on shelf {shelfID} "
+                      f"({shelf.getBookCount()} of {shelf.getCapacity()})")
+        lines: List[str] = []
+        for book in shelf.getBooks():
+            lines.append(f"{self._describeBook(book)} [{book.getStatus().value}]")
+        return self._buildReport(title, lines, "The shelf is empty.")
 
     def _booksOnHold(self, loginID: str) -> str:
-        raise NotImplementedError("_booksOnHold method is not implemented yet.")
-    
+        """Books one patron has on hold."""
+        patron: Patron | None = self._findPatron(loginID)
+        if patron is None:
+            return f"No patron with login ID {loginID}."
+        title: str = f"Books on hold for {patron.getName()} ({loginID})"
+        return self._buildReport(title, self._holdLines(patron),
+                                 "This patron has no holds.")
+
+    def _patronInfo(self, loginID: str) -> str:
+        """One patron's details, loans, holds and fines."""
+        patron: Patron | None = self._findPatron(loginID)
+        if patron is None:
+            return f"No patron with login ID {loginID}."
+        lines: List[str] = [
+            f"Name: {patron.getName()}",
+            f"Login ID: {patron.getloginID()}",
+            f"Patron number: {patron.getPatronNumber()}",
+            f"Fines owed: ${patron.getFines():.2f}",
+            "Books on loan:",
+        ]
+        lines.extend(self._indent(self._loanLines(patron), "none"))
+        lines.append("Holds:")
+        lines.extend(self._indent(self._holdLines(patron), "none"))
+        return self._buildReport(f"Patron information for {loginID}", lines, "")
+
     def _myBorrowedBooks(self, patron: Patron) -> str:
-        raise NotImplementedError("_myBorrowedBooks method is not implemented yet.")
+        """The logged-in patron's books on loan now."""
+        return self._buildReport("My borrowed books", self._loanLines(patron),
+                                 "You have no books on loan.")
 
     def _myHolds(self, patron: Patron) -> str:
-        raise NotImplementedError("_myHolds method is not implemented yet.")
+        """The logged-in patron's holds."""
+        return self._buildReport("My holds", self._holdLines(patron),
+                                 "You have no holds.")
 
     def _myAccount(self, patron: Patron) -> str:
-        raise NotImplementedError("_myAccount method is not implemented yet.")
+        """The logged-in patron's account summary."""
+        lines: List[str] = [
+            f"Name: {patron.getName()}",
+            f"Patron number: {patron.getPatronNumber()}",
+            f"Books on loan: {len(patron.activeLoans())}",
+            f"Holds: {len(patron.getHolds())}",
+            f"Fines owed: ${patron.getFines():.2f}",
+        ]
+        return self._buildReport("My account", lines, "")
+
+    # --- Private helpers (not in the diagram; they only format text) ---
+
+    def _parsePeriod(self, criteria: str) -> tuple[date, date] | None:
+        """Turn "2026-11-01 to 2026-11-20" into two dates, or None if bad."""
+        parts: List[str] = criteria.split(" to ")
+        if len(parts) != 2:
+            return None
+        try:
+            fromDate: date = date.fromisoformat(parts[0].strip())
+            toDate: date = date.fromisoformat(parts[1].strip())
+        except ValueError:
+            return None
+        if fromDate > toDate:
+            return None
+        return (fromDate, toDate)
+
+    def _findPatron(self, loginID: str) -> Patron | None:
+        user: User | None = self._library.findUser(loginID)
+        return user if isinstance(user, Patron) else None
+
+    def _patronFor(self, user: User) -> Patron | None:
+        """The patron account behind user (a librarian may have one too)."""
+        if isinstance(user, Patron):
+            return user
+        if isinstance(user, Librarian):
+            return user.getPatronAccount()
+        return None
+
+    def _describeBook(self, book: Book) -> str:
+        authors: str = ", ".join(book.getAuthors())
+        return (f"{book.getISBN()} copy {book.getCopyNumber()}: "
+                f"{book.getTitle()} by {authors}")
+
+    def _loanLines(self, patron: Patron) -> List[str]:
+        lines: List[str] = []
+        for loan in patron.activeLoans():
+            lines.append(f"{self._describeBook(loan.getBook())}, "
+                         f"due {loan.getDueDate()}")
+        return lines
+
+    def _holdLines(self, patron: Patron) -> List[str]:
+        lines: List[str] = []
+        for hold in patron.getHolds():
+            callDate: date | None = hold.getCallDate()
+            calledText: str = f"called {callDate}" if callDate else "not called yet"
+            lines.append(f"{self._describeBook(hold.getBook())}, "
+                         f"held {hold.getHoldDate()}, {calledText}")
+        return lines
+
+    def _indent(self, lines: List[str], emptyText: str) -> List[str]:
+        if not lines:
+            return [f"  {emptyText}"]
+        return [f"  {line}" for line in lines]
+
+    def _buildReport(self, title: str, lines: List[str], emptyText: str) -> str:
+        """Title line, today's date, then one line per item."""
+        header: List[str] = [title, f"Date: {self._library.getCurrentDate()}", ""]
+        body: List[str] = lines if lines else [emptyText]
+        return "\n".join(header + body)
 
 
 PATRON_REPORTS = {ReportType.MY_BORROWED_BOOKS, ReportType.MY_HOLDS, ReportType.MY_ACCOUNT}
