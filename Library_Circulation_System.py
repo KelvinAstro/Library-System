@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 from typing import List
 
@@ -364,51 +364,64 @@ class Shelf:
 
 
 class LoanRecord:
-
     LOAN_DAYS = 14
-    FINE_PER_DAY = 1.00
+    DAILY_FINE = 1.00
 
     def __init__(self, patron: Patron, book: Book, loanDate: date):
-
-        self._patron: Patron = patron
-        self._book: Book = book
-        self._loanDate: date = loanDate
-        self._dueDate: date | None = None
+        self._patron = patron
+        self._book = book
+        self._loanDate = loanDate
+        self._dueDate = loanDate + timedelta(days=self.LOAN_DAYS)
         self._returnDate: date | None = None
-        self._renewed: bool = False
+        self._renewed = False
 
     def getPatron(self) -> Patron:
-        raise NotImplementedError("getPatron method is not implemented yet.")
+        return self._patron
 
     def getBook(self) -> Book:
-        raise NotImplementedError("getBook method is not implemented yet.")
+        return self._book
 
     def getLoanDate(self) -> date:
-        raise NotImplementedError("getLoanDate method is not implemented yet.")
+        return self._loanDate
 
-    def getDueDate(self) -> date | None:
+    def getBorrowDate(self) -> date:
+        return self._loanDate
+
+    def getDueDate(self) -> date:
         return self._dueDate
 
     def getReturnDate(self) -> date | None:
-        raise NotImplementedError("getReturnDate method is not implemented yet.")   
-
-    def isRenewed(self) -> bool:
-        raise NotImplementedError("isRenewed method is not implemented yet.")
+        return self._returnDate
 
     def isActive(self) -> bool:
         return self._returnDate is None
 
-    def isOverdue(self) -> bool:
-        raise NotImplementedError("isOverdue method is not implemented yet.")
+    def isRenewed(self) -> bool:
+        return self._renewed
 
-    def calculateFine(self) -> float:
-        raise NotImplementedError("calculateFine method is not implemented yet.")
+    def daysLate(self, today: date) -> int:
+        end = self._returnDate if self._returnDate is not None else today
+        return max(0, (end - self._dueDate).days)
+
+    def calculateFine(self, today: date) -> float:
+        return self.daysLate(today) * self.DAILY_FINE
+
+    def isOverdue(self, today: date) -> bool:
+        return self.isActive() and self.daysLate(today) > 0
+
+    def close(self, returnDate: date) -> None:
+        if returnDate < self._loanDate:
+            raise ValueError('Return date cannot precede loan date.')
+        if self.isActive():
+            self._returnDate = returnDate
 
     def renew(self) -> bool:
-        raise NotImplementedError("renew method is not implemented yet.")
+        if not self.isActive() or self._renewed or self._book.getHolds():
+            return False
+        self._dueDate += timedelta(days=self.LOAN_DAYS)
+        self._renewed = True
+        return True
 
-    def close(self, today: date) -> None:
-        raise NotImplementedError("close method is not implemented yet.")
 
 
 class HoldRecord:
