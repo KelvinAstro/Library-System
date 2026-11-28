@@ -436,64 +436,92 @@ class HoldRecord:
 
 
 class Library:
-    def __init__(self):
-        self._currentDate: date = date.today()
+    def __init__(self, startDate: date | None = None):
+        self._currentDate: date = startDate or date.today()
         self._shelves: List[Shelf] = []
         self.users: List[User] = []
         self._lastPatronNumber: int = 0
-
+        self._lastNextDayRun: date | None = None
 
     def getCurrentDate(self) -> date:
         return self._currentDate
 
     def setCurrentDate(self, currentDate: date) -> None:
-        raise NotImplementedError("setCurrentDate method is not implemented yet.")
+        self._currentDate = currentDate
 
     def advanceDate(self) -> None:
-        raise NotImplementedError("advanceDate method is not implemented yet.") 
+        self._currentDate += timedelta(days=1)
+
+    def hasRunNextDayToday(self, today: date | None = None) -> bool:
+        return self._lastNextDayRun == (today or date.today())
+
+    def recordNextDayRun(self, today: date | None = None) -> None:
+        self._lastNextDayRun = today or date.today()
 
     def getShelves(self) -> List[Shelf]:
         return self._shelves
+
+    def addShelf(self, shelf: Shelf) -> None:
+        if self.findShelf(shelf.getShelfID()) is not None:
+            raise ValueError(f"Shelf {shelf.getShelfID()} already exists.")
+        self._shelves.append(shelf)
+
+    def findShelf(self, shelfID: str) -> Shelf | None:
+        return next((shelf for shelf in self._shelves if shelf.getShelfID() == shelfID), None)
+
     def getUsers(self) -> List[User]:
-        raise NotImplementedError("getUsers method is not implemented yet.")
+        return list(self.users)
 
     def findUser(self, loginID: str) -> User | None:
         return next((user for user in self.users if user.getloginID() == loginID), None)
 
+    def findUserByEmail(self, email: str) -> User | None:
+        email = email.strip().lower()
+        return next((u for u in self.users if (u.getEmail() or "").lower() == email), None)
+
     def allPatrons(self) -> List[Patron]:
-        raise NotImplementedError("allPatrons method is not implemented yet.")
+        return [user for user in self.users if isinstance(user, Patron)]
+
+    def findPatronByCard(self, cardNumber: str) -> Patron | None:
+        cardNumber = cardNumber.strip().upper()
+        return next((p for p in self.allPatrons() if p.getCardNumber() == cardNumber), None)
+
+    def findPatronsByLastName(self, lastName: str) -> List[Patron]:
+        lastName = lastName.strip().lower()
+        return sorted((p for p in self.allPatrons() if p.getLastName().lower() == lastName),
+                      key=lambda p: p.getName().lower())
 
     def addUser(self, user: User) -> None:
+        if self.findUser(user.getloginID()) is not None:
+            raise ValueError(f"Login ID {user.getloginID()} is already taken.")
         self.users.append(user)
 
     def removeUser(self, user: User) -> None:
-        raise NotImplementedError("removeUser method is not implemented yet.")
+        if user in self.users:
+            self.users.remove(user)
 
     def nextPatronNumber(self) -> int:
         self._lastPatronNumber += 1
         return self._lastPatronNumber
 
-    def findShelf(self, shelfID: str) -> Shelf | None:
-        return next((shelf for shelf in self._shelves if shelf.getShelfID() == shelfID), None)
-
     def findBook(self, isbn: str, copyNumber: int) -> Book | None:
         return next((book for shelf in self._shelves for book in shelf.getBooks() if book.getISBN() == isbn and book.getCopyNumber() == copyNumber), None)
 
     def findCopies(self, isbn: str) -> List[Book]:
-        return [book for book in self.allBooks() if book.getISBN() == isbn]
+        return sorted((b for b in self.allBooks() if b.getISBN() == isbn), key=lambda b: b.getCopyNumber())
 
     def allBooks(self) -> List[Book]:
         return [book for shelf in self._shelves for book in shelf.getBooks()]
 
     def nextCopyNumber(self, isbn: str) -> int:
-        copies = self.findCopies(isbn)
-        return max((b.getCopyNumber() for b in copies), default=0) + 1
+        return max((b.getCopyNumber() for b in self.findCopies(isbn)), default=0) + 1
 
     def allLoans(self) -> List[LoanRecord]:
-        raise NotImplementedError("allLoans method is not implemented yet.")
+        return [loan for p in self.allPatrons() for loan in p.getLoans()]
 
     def allHolds(self) -> List[HoldRecord]:
-        raise NotImplementedError("allHolds method is not implemented yet.")
+        return [hold for p in self.allPatrons() for hold in p.getHolds()]
+
 
 class ReportGenerator:
     def __init__(self, library: Library):
