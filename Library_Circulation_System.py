@@ -203,14 +203,18 @@ class Librarian(User):
 
         self._patronAccount: Patron | None = None
 
+    def getRole(self) -> str:
+        return "librarian"
+
     def getPatronAccount(self) -> Patron | None:
-        raise NotImplementedError("getPatronAccount method is not implemented yet.")
+        return self._patronAccount
 
     def setPatronAccount(self, patron: Patron) -> None:
-        raise NotImplementedError("setPatronAccount method is not implemented yet.")
+        self._patronAccount = patron
 
     def isPatron(self) -> bool:
-        raise NotImplementedError("isPatron method is not implemented yet.")
+        return self._patronAccount is not None
+
 
 
 
