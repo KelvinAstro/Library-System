@@ -13,6 +13,9 @@ class BookStatus(Enum):
     ON_LOAN = "ON_LOAN"
     ON_HOLD = "ON_HOLD"
     ON_LOAN_AND_ON_HOLD = "ON_LOAN_AND_ON_HOLD"
+    LOST = "LOST"
+    DAMAGED = "DAMAGED"
+    IN_REPAIR = "IN_REPAIR"
 
 class ReportType(Enum):
     BORROWED_IN_PERIOD = "BORROWED_IN_PERIOD"
@@ -453,12 +456,15 @@ class HoldRecord:
         if self._callDate is None:
             self._callDate = callDate
 
-    def getExpirationDate(self) -> date:
-        # Apply the stated three-day limit to both hold statuses.
-        return self._holdDate + timedelta(days=self.HOLD_DAYS)
+    def getExpirationDate(self) -> date | None:
+        """The last day the patron can pick the book up, or None if no call yet."""
+        if self._callDate is None:
+            return None
+        return self._callDate + timedelta(days=self.HOLD_DAYS)
 
     def isExpired(self, today: date) -> bool:
-        return today >= self.getExpirationDate()
+        expirationDate: date | None = self.getExpirationDate()
+        return expirationDate is not None and today > expirationDate
 
 
 
@@ -1035,9 +1041,6 @@ class LibraryController:
         if value > self.CASH_MAX:
             self._fail(f"Wrong amount? ${value:,.2f} is over the ${self.CASH_MAX:,.2f} cash limit for one payment. No payment was recorded.")
             return None
-        if value > patron.getFines() and not confirmDonation:
-            self._fail(f"${value:.2f} is more than the ${patron.getFines():.2f} owed. Confirm to record the extra as a donation.")
-            return None
         donation = patron.payFine(value)
         message = f"Payment of ${value:.2f} accepted. Remaining balance: ${patron.getFines():.2f}."
         if donation:
@@ -1048,8 +1051,6 @@ class LibraryController:
     def nextDay(self) -> bool:
         if not self._requireLibrarian():
             return False
-        if self._library.hasRunNextDayToday():
-            return self._fail("Next-day was already run today. Running it again would advance the library date twice.")
         self._library.advanceDate()
         today = self._today()
         expired = 0
@@ -1064,7 +1065,6 @@ class LibraryController:
                     book.setStatus(BookStatus.ON_LOAN)
                 expired += 1
         overdue = sum(1 for loan in self._library.allLoans() if loan.isOverdue(today))
-        self._library.recordNextDayRun()
         return self._ok(f"Library date is now {today:%b %d, %Y}. Expired holds removed: {expired}. Overdue books: {overdue}.")
 
     def addBook(self, isbn: str, title: str, authors: List[str], year: int, shelfID: str) -> bool:
@@ -1179,8 +1179,15 @@ class LibraryController:
             return self._fail(f"'{phone}' is not a valid 10-digit phone number.")
         if email and not EMAIL_PATTERN.match(email.strip()):
             return self._fail(f"'{email}' is not a valid email address.")
-        patron = Patron(loginID.strip(), name.strip(), self._library.nextPatronNumber(), password,
-                        address, phone and phone.strip(), email and email.strip())
+        patron: Patron = Patron(loginID.strip(), name.strip(), self._library.nextPatronNumber())
+        if password is not None:
+            patron.setPassword(password)
+        if address is not None:
+            patron.setAddress(address.strip())
+        if phone:
+            patron.setPhone(phone.strip())
+        if email:
+            patron.setEmail(email.strip())
         self._library.addUser(patron)
         return self._ok(f"Patron {patron.getName()} added with patron number {patron.getPatronNumber()}, "
                         f"library card {patron.getCardNumber()}.")
