@@ -120,15 +120,23 @@ class User(ABC):
 
 
 class Patron(User):
+    MAX_LOANS = 2
+    MAX_HOLDS = 2
+    FINE_LIMIT = 5.00
+    
     def __init__(self, loginID: str, name: str, patronNumber: int):
         super().__init__(loginID, name)
         self._patronNumber = patronNumber
+        self._cardNumber = f"P-{100000 + patronNumber}"
         self._fines: float = 0.0
         self._loans: List[LoanRecord] = []
         self._holds: List[HoldRecord] = []
 
     def getPatronNumber(self) -> int:
         return self._patronNumber
+
+    def getCardNumber(self) -> str:
+        return self._cardNumber
 
     def getFines(self) -> float:
         return self._fines
@@ -137,40 +145,56 @@ class Patron(User):
         return self._loans
 
     def getHolds(self) -> List['HoldRecord']:
-        raise NotImplementedError("getHolds method is not implemented yet.")
+        return self._holds
 
     def activeLoans(self) -> List['LoanRecord']:
         return [loan for loan in self._loans if loan.isActive()]
 
     def canBorrow(self) -> bool:
-        raise NotImplementedError("canBorrow method is not implemented yet.")
+        return self._fines <= self.FINE_LIMIT and len(self.activeLoans()) < self.MAX_LOANS
 
     def canPlaceHold(self, isbn: str) -> bool:
-        raise NotImplementedError("canPlaceHold method is not implemented yet.")
+        return (self._fines <= self.FINE_LIMIT
+                and len(self._holds) < self.MAX_HOLDS
+                and len(self.activeLoans()) < self.MAX_LOANS
+                and not self.hasBorrowed(isbn)
+                and not self.hasHold(isbn))
 
     def hasBorrowed(self, isbn: str) -> bool:
-        raise NotImplementedError("hasBorrowed method is not implemented yet.")
+        return any(loan.getBook().getISBN() == isbn for loan in self.activeLoans())
 
     def hasHold(self, isbn: str) -> bool:
-        raise NotImplementedError("hasHold method is not implemented yet.")
+        return any(hold.getBook().getISBN() == isbn for hold in self._holds)
 
-    def removeHold(self, hold: 'HoldRecord') -> None:
-        self._holds.remove(hold)
-
-    def findLoan(self, loan: 'LoanRecord') -> LoanRecord | None:
-        raise NotImplementedError("findLoan method is not implemented yet.")
+    def findLoan(self, isbn: str, copyNumber: int) -> LoanRecord | None:
+        for loan in self.activeLoans():
+            book = loan.getBook()
+            if book.getISBN() == isbn and book.getCopyNumber() == copyNumber:
+                return loan
+        return None
 
     def addLoan(self, loan: 'LoanRecord') -> None:
         self._loans.append(loan)
 
     def addHold(self, hold: 'HoldRecord') -> None:
-        raise NotImplementedError("addHold method is not implemented yet.")
+        self._holds.append(hold)
+
+    def removeHold(self, hold: 'HoldRecord') -> None:
+        if hold in self._holds:
+            self._holds.remove(hold)
 
     def addFine(self, amount: float) -> None:
-        raise NotImplementedError("addFine method is not implemented yet.")
+        if amount < 0:
+            raise ValueError("A fine cannot be negative.")
+        self._fines = round(self._fines + amount, 2)
 
-    def payFine(self, amount: float) -> None:
-        raise NotImplementedError("payFine method is not implemented yet.")
+    def payFine(self, amount: float) -> float:
+        if amount <= 0:
+            raise ValueError("The payment amount must be greater than $0.00.")
+        applied = min(self._fines, amount)
+        self._fines = round(self._fines - applied, 2)
+        return round(amount - applied, 2)
+
 
 
 class Librarian(User):
