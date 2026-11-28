@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC
 from datetime import date, timedelta
 from enum import Enum
-from typing import List
+from typing import Callable, Dict, List, Tuple
 
 
 class BookStatus(Enum):
@@ -1073,25 +1073,312 @@ class LibraryController:
             return ""
         return self._reportGenerator.generate(reportType, criteria, self._currentUser)
 
-        
+
+MenuItem = Tuple[str, Callable[[], None]]
 class LibrarySystem:
-    def __init__(self, controller: LibraryController):
+    """«boundary» The user interface. Talks only to LibraryController."""
+
+    PATRON_REPORTS: List[ReportType] = [ReportType.MY_BORROWED_BOOKS,
+                                        ReportType.MY_HOLDS,
+                                        ReportType.MY_ACCOUNT]
+    LIBRARIAN_REPORTS: List[ReportType] = [ReportType.BORROWED_IN_PERIOD,
+                                           ReportType.RETURNED_IN_PERIOD,
+                                           ReportType.BOOKS_ON_SHELF,
+                                           ReportType.BOOKS_ON_HOLD,
+                                           ReportType.PATRON_INFO]
+
+    def __init__(self, controller: LibraryController) -> None:
         self._controller: LibraryController = controller
+        self._running: bool = False
+
+    # ---------------- Operations from the design class diagram ----------------
 
     def start(self) -> None:
-        raise NotImplementedError("start method is not implemented yet.")
+        """Main loop: ask for login, show the menu, run the choice, repeat."""
+        self._running = True
+        self.showMessage("=== Library Circulation System ===")
+        try:
+            while self._running:
+                if self._controller.getCurrentUser() is None:
+                    self._loginScreen()
+                else:
+                    self.showMenu()
+                    choice: str = self.readInput()
+                    self._runChoice(choice)
+        except (EOFError, KeyboardInterrupt):
+            self.showMessage("")
+        self.showMessage("Goodbye.")
 
     def showMenu(self) -> None:
-        raise NotImplementedError("showMenu method is not implemented yet.")
+        """Show the menu for the logged-in user (patron or librarian)."""
+        menuItems: Dict[str, MenuItem] = self._menuItems()
+        userName: str = self._controller.getCurrentUser().getName()
+        self.showMessage("")
+        self.showMessage(f"--- Main Menu ({userName}) ---")
+        for key, (label, _action) in menuItems.items():
+            self.showMessage(f"  {key}. {label}")
+        self.showMessage("  0. Logout")
+        self.showMessage("Choose an option:")
 
     def readInput(self) -> str:
-        raise NotImplementedError("readInput method is not implemented yet.")
+        """Return what the user typed, without spaces at the ends."""
+        return input("> ").strip()
 
     def showMessage(self, message: str) -> None:
-        raise NotImplementedError("showMessage method is not implemented yet.")
+        """Show one message on screen."""
+        print(message)
 
     def showResults(self, results: str) -> None:
-        raise NotImplementedError("showResults method is not implemented yet.")
+        """Show search results (already turned into text)."""
+        self.showMessage("--- Search Results ---")
+        self.showMessage(results)
 
     def showReport(self, report: str) -> None:
-        raise NotImplementedError("showReport method is not implemented yet.")
+        """Show a report's text."""
+        self.showMessage("--- Report ---")
+        self.showMessage(report)
+
+    # ---------------- Private helpers: menu building and input ----------------
+
+    def _menuItems(self) -> Dict[str, MenuItem]:
+        """Menu entries for the current user. Librarians also get the patron
+        functions, the same as the Flask menu page."""
+        patronItems: List[MenuItem] = [
+            ("Borrow a Book", self._borrowBook),
+            ("Return a Book", self._returnBook),
+            ("Put a Book on Hold", self._placeHold),
+            ("Renew a Book", self._renewBook),
+            ("Search for Books", self._searchBooks),
+            ("Pay Overdue Charges", self._payFine),
+        ]
+        librarianItems: List[MenuItem] = [
+            ("Add a Book", self._addBook),
+            ("Remove a Book", self._removeBook),
+            ("Move a Book", self._moveBook),
+            ("Add a Patron", self._addPatron),
+            ("Update a Patron", self._updatePatron),
+            ("Delete a Patron", self._deletePatron),
+            ("Activate Next-Day", self._nextDay),
+        ]
+        reportItem: MenuItem = ("Print Report", self._printReport)
+
+        allItems: List[MenuItem]
+        if isinstance(self._controller.getCurrentUser(), Librarian):
+            allItems = librarianItems + patronItems + [reportItem]
+        else:
+            allItems = patronItems + [reportItem]
+
+        numbered: Dict[str, MenuItem] = {}
+        for position, item in enumerate(allItems, start=1):
+            numbered[str(position)] = item
+        return numbered
+
+    def _runChoice(self, choice: str) -> None:
+        """Run the menu entry the user picked."""
+        if choice == "0":
+            self._controller.logout()
+            self.showMessage("You are logged out.")
+            return
+        menuItems: Dict[str, MenuItem] = self._menuItems()
+        if choice not in menuItems:
+            self.showMessage("That is not a menu option. Try again.")
+            return
+        label: str
+        action: Callable[[], None]
+        label, action = menuItems[choice]
+        self.showMessage(f"--- {label} ---")
+        try:
+            action()
+        except NotImplementedError as error:
+            self.showMessage(f"Not written yet: {error}")
+        except Exception as error:  # show every error, as the Flask app does
+            self.showMessage(f"Error ({type(error).__name__}): {error}")
+
+    def _ask(self, prompt: str) -> str:
+        """Show a prompt, then read the answer."""
+        self.showMessage(prompt)
+        return self.readInput()
+
+    def _askNumber(self, prompt: str) -> int:
+        """Ask until the user types a whole number."""
+        while True:
+            answer: str = self._ask(prompt)
+            if answer.isdigit():
+                return int(answer)
+            self.showMessage("Please type a whole number.")
+
+    def _askAmount(self, prompt: str) -> float:
+        """Ask until the user types an amount of money above zero."""
+        while True:
+            answer: str = self._ask(prompt)
+            amount: float
+            try:
+                amount = float(answer)
+            except ValueError:
+                amount = 0.0
+            if amount > 0:
+                return amount
+            self.showMessage("Please type an amount above zero, for example 2.50.")
+
+    def _showOutcome(self, succeeded: bool) -> None:
+        """Show the controller's lastMessage for a bool operation."""
+        message: str | None = self._controller.lastMessage
+        if message is None:
+            message = "Done." if succeeded else "That did not work."
+        prefix: str = "OK: " if succeeded else "Refused: "
+        self.showMessage(prefix + message)
+
+    def _formatBooks(self, books: List[Book]) -> str:
+        """Turn a list of books into lines of text for showResults."""
+        if not books:
+            return "No books matched."
+        lines: List[str] = []
+        for book in books:
+            authors: str = ", ".join(book.getAuthors())
+            shelfID: str = book.getShelf() or "-"
+            lines.append(f"{book.getISBN()} copy {book.getCopyNumber()}: "
+                         f"{book.getTitle()} by {authors} ({book.getYear()}) "
+                         f"[{book.getStatus().value}, shelf {shelfID}]")
+        return "\n".join(lines)
+
+    # ---------------- Private helpers: one per use case ----------------
+
+    def _loginScreen(self) -> None:
+        """Log In use case. A blank login ID quits the program."""
+        self.showMessage("")
+        loginID: str = self._ask("Login ID (leave blank to quit):")
+        if loginID == "":
+            self._running = False
+            return
+        password: str = self._ask("Password:")
+        succeeded: bool = self._controller.login(loginID, password)
+        self._showOutcome(succeeded)
+
+    def _borrowBook(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        copyNumber: int = self._askNumber("Copy number:")
+        self._showOutcome(self._controller.borrowBook(isbn, copyNumber))
+
+    def _returnBook(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        copyNumber: int = self._askNumber("Copy number:")
+        self._showOutcome(self._controller.returnBook(isbn, copyNumber))
+
+    def _placeHold(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        self._showOutcome(self._controller.placeHold(isbn))
+
+    def _renewBook(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        copyNumber: int = self._askNumber("Copy number:")
+        self._showOutcome(self._controller.renewBook(isbn, copyNumber))
+
+    def _searchBooks(self) -> None:
+        """Blank title/author and 0 years mean "any"."""
+        title: str = self._ask("Title (blank = any):")
+        author: str = self._ask("Author (blank = any):")
+        fromYear: int = self._askNumber("From year (0 = any):")
+        toYear: int = self._askNumber("To year (0 = any):")
+        books: List[Book] = self._controller.searchBooks(title, author,
+                                                         fromYear, toYear)
+        self.showResults(self._formatBooks(books))
+
+    def _payFine(self) -> None:
+        amount: float = self._askAmount("Amount to pay:")
+        self._controller.payFine(amount)
+        message: str = self._controller.lastMessage or f"Paid ${amount:.2f}."
+        self.showMessage(message)
+
+    def _addBook(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        title: str = self._ask("Title:")
+        authorsText: str = self._ask("Authors (separate with commas):")
+        authors: List[str] = [author.strip() for author in authorsText.split(",")
+                              if author.strip()]
+        year: int = self._askNumber("Year:")
+        shelfID: str = self._ask("Shelf ID:")
+        self._showOutcome(self._controller.addBook(isbn, title, authors,
+                                                   year, shelfID))
+
+    def _removeBook(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        copyNumber: int = self._askNumber("Copy number:")
+        self._showOutcome(self._controller.removeBook(isbn, copyNumber))
+
+    def _moveBook(self) -> None:
+        isbn: str = self._ask("ISBN:")
+        copyNumber: int = self._askNumber("Copy number:")
+        newShelfID: str = self._ask("New shelf ID:")
+        self._showOutcome(self._controller.moveBook(isbn, copyNumber,
+                                                    newShelfID))
+
+    def _addPatron(self) -> None:
+        loginID: str = self._ask("New patron's login ID:")
+        name: str = self._ask("Name:")
+        self._showOutcome(self._controller.addPatron(loginID, name))
+
+    def _updatePatron(self) -> None:
+        loginID: str = self._ask("Patron's login ID:")
+        name: str = self._ask("New name:")
+        self._showOutcome(self._controller.updatePatron(loginID, name))
+
+    def _deletePatron(self) -> None:
+        loginID: str = self._ask("Patron's login ID:")
+        self._showOutcome(self._controller.deletePatron(loginID))
+
+    def _nextDay(self) -> None:
+        self._controller.nextDay()
+        message: str = self._controller.lastMessage or "The date moved forward one day."
+        self.showMessage(message)
+
+    def _printReport(self) -> None:
+        reportTypes: List[ReportType] = list(self.PATRON_REPORTS)
+        if isinstance(self._controller.getCurrentUser(), Librarian):
+            reportTypes = self.LIBRARIAN_REPORTS + self.PATRON_REPORTS
+        for position, reportType in enumerate(reportTypes, start=1):
+            self.showMessage(f"  {position}. {reportType.value}")
+        choice: int = self._askNumber("Which report?")
+        if choice < 1 or choice > len(reportTypes):
+            self.showMessage("That is not a report option.")
+            return
+        chosenReport: ReportType = reportTypes[choice - 1]
+        criteria: str = ""
+        if chosenReport in (ReportType.BORROWED_IN_PERIOD,
+                            ReportType.RETURNED_IN_PERIOD):
+            criteria = self._ask("Period, e.g. 2026-11-01 to 2026-11-20:")
+        elif chosenReport == ReportType.BOOKS_ON_SHELF:
+            criteria = self._ask("Shelf ID:")
+        elif chosenReport in (ReportType.BOOKS_ON_HOLD, ReportType.PATRON_INFO):
+            criteria = self._ask("Patron's login ID:")
+        self.showReport(self._controller.generateReport(chosenReport, criteria))
+
+
+# ---------------- Small seeded library for the console program ----------------
+
+def buildLibrary() -> Library:
+    library: Library = Library()
+    library.setCurrentDate(date.today())
+
+    shelfA1: Shelf = Shelf("A1")
+    shelfB1: Shelf = Shelf("B1")
+    library.getShelves().append(shelfA1)
+    library.getShelves().append(shelfB1)
+
+    dune: Book = Book("111", "Dune", ["Frank Herbert"], 1965, 1)
+    duneSecondCopy: Book = Book("111", "Dune", ["Frank Herbert"], 1965, 2)
+    hobbit: Book = Book("222", "The Hobbit", ["J. R. R. Tolkien"], 1937, 1)
+    shelfA1.addBook(dune)
+    shelfA1.addBook(duneSecondCopy)
+    shelfB1.addBook(hobbit)
+
+    patron: Patron = Patron("john", "John Doe", library.nextPatronNumber())
+    patron.setPassword("pw")
+    library.addUser(patron)
+
+    librarian: Librarian = Librarian("admin", "Ada Admin")
+    librarian.setPassword("pw")
+    library.addUser(librarian)
+
+    return library
+
+
