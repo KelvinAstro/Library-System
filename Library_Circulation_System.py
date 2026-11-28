@@ -317,12 +317,13 @@ class Book:
 
 
 class Shelf:
-
     MAX_CAPACITY = 50
 
     def __init__(self, shelfID: str):
-        self._shelfID = shelfID
-        self._books: List[Book] = []
+        if not isinstance(shelfID, str) or not shelfID.strip():
+            raise ValueError('Shelf ID is required.')
+        self._shelfID = shelfID.strip()
+        self._books: list[Book] = []
 
     def getShelfID(self) -> str:
         return self._shelfID
