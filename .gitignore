@@ -1,4 +1,8 @@
 __pycache__/
+.pytest_cache
+
+.venv/
+
 test_lcs.py
 test_db.py
 test_app.py
