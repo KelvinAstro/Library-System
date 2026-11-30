@@ -4,10 +4,8 @@
 {% block content %}
   <h1>Borrow a Book{% if librarian %} for a Patron{% endif %}</h1>
   {% if librarian %}
-    <p class="op">LibraryController.borrowForPatron(patronID, isbn, copyNumber) : boolean</p>
     <p class="hint">Scan or type the patron's library card number (or login ID or full name), then the book's ISBN and copy number.</p>
   {% else %}
-    <p class="op">LibraryController.borrowBook(isbn, copyNumber) : boolean</p>
     <p class="hint">Enter the ISBN and copy number printed inside the book.</p>
   {% endif %}
   <form method="post" autocomplete="off">

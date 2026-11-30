@@ -3,7 +3,6 @@
 {% block title %}Activate Next-Day{% endblock %}
 {% block content %}
   <h1>Activate Next-Day</h1>
-  <p class="op">LibraryController.nextDay() : boolean</p>
   {% if today %}<p>Current library date: <strong>{{ today.strftime('%b %d, %Y') }}</strong></p>{% endif %}
   {% if step == 'start' %}
     <p class="hint">This moves the library date forward one day and runs the end-of-day updates:

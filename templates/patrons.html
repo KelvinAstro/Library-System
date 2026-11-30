@@ -6,7 +6,6 @@
   {{ message(msg) }}
 
   <h2>Search patrons by last name</h2>
-  <p class="op">LibraryController.searchPatrons(lastName) : List&lt;Patron&gt;</p>
   <form method="post" autocomplete="off">
     <input type="hidden" name="action" value="search">
     <div class="row"><label for="lastName">Last name</label>
@@ -25,7 +24,6 @@
   {% endif %}
 
   <h2>Add, update or delete a patron</h2>
-  <p class="op">LibraryController.addPatron / updatePatron / deletePatron : boolean</p>
   <p class="hint">Add needs a login ID and name. Update changes only the fields you fill in. Delete needs only the login ID.</p>
   <form method="post" autocomplete="off">
     <div class="row"><label for="action">Action</label>

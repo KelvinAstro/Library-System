@@ -3,7 +3,6 @@
 {% block title %}Pay Overdue Charges{% endblock %}
 {% block content %}
   <h1>{% if librarian %}Take a Fine Payment{% else %}Pay Overdue Charges{% endif %}</h1>
-  <p class="op">LibraryController.payFine(amount, patronID, confirmDonation) : double</p>
   {% if fines is not none %}<p>Fines owed: <strong>${{ '%.2f' % fines }}</strong></p>{% endif %}
   <p class="hint">Cash only, up to $500.00 per payment, for example 1.80.
     An amount over what is owed is kept as a donation if you tick the box.</p>

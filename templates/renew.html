@@ -3,7 +3,6 @@
 {% block title %}Renew a Book{% endblock %}
 {% block content %}
   <h1>Renew a Book</h1>
-  <p class="op">LibraryController.renewBook(isbn, copyNumber) : boolean</p>
   <p class="hint">A book can be renewed once, and only if no one has it on hold.</p>
   <form method="post" autocomplete="off">
     {{ isbn_copy() }}
