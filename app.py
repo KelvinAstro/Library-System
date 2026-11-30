@@ -1,15 +1,15 @@
 import os
 import sqlite3
+from datetime import date
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable
-from datetime import date
 
 from flask import Flask, redirect, render_template, request, url_for
 from werkzeug.datastructures import ImmutableMultiDict
 from werkzeug.wrappers import Response
 
-from Library_Circulation_System import (Book, Librarian, Library,
+from Library_Circulation_System import (Book, BookStatus, Librarian, Library,
                                         LibraryController, Patron,
                                         LoanRecord, ReportType, Shelf, User)
 import db
@@ -25,23 +25,48 @@ Row = dict[str, Any]
 
 
 def build_library() -> Library:
-    library = Library()
+    """Test data for the first run. The names match the Submission 3 test cases."""
+    library: Library = Library()
 
+    shelfA1: Shelf = Shelf("A1")
+    shelfB1: Shelf = Shelf("B1")
+    library.getShelves().append(shelfA1)
+    library.getShelves().append(shelfB1)
 
-    library.getShelves().append(Shelf("A1"))
-    library.getShelves().append(Shelf("B1"))
+    shelfA1.addBook(Book("978-0441172719", "Dune", ["Frank Herbert"], 1965, 1))
+    shelfA1.addBook(Book("978-0441172719", "Dune", ["Frank Herbert"], 1965, 2))
+    shelfA1.addBook(Book("978-1260423310", "Software Engineering: A Practitioner's Approach",
+                         ["Roger Pressman", "Bruce Maxim"], 2019, 1))
+    shelfB1.addBook(Book("978-0262046305", "Introduction to Algorithms",
+                         ["Thomas Cormen", "Charles Leiserson"], 2022, 1))
+    shelfB1.addBook(Book("978-0307474278", "The Da Vinci Code", ["Dan Brown"], 2009, 1))
 
-    library.getShelves()[0].addBook(Book("978-0441172719", "Dune", ["Herbert"], 1965, 1))
-
-    patron = Patron("Test", "Test Patron", library.nextPatronNumber())
+    patron: Patron = Patron("Test", "Test Patron", library.nextPatronNumber())
     patron.setPassword("pw")
+    patron.setEmail("test.patron@example.com")
     library.addUser(patron)
 
-    librarian = Librarian("admin", "Kelvin Kariuki")
+    minJin: Patron = Patron("Mjin", "Min Jin", library.nextPatronNumber())
+    minJin.setPassword("Library#2026")
+    minJin.setAddress("12 Main Street")
+    minJin.setPhone("555-123-4567")
+    minJin.setEmail("min.jin@example.com")
+    minJin.addFine(1.80)
+    library.addUser(minJin)
+
+    bobSmith: Patron = Patron("Bsmith", "Bob Smith", library.nextPatronNumber())
+    bobSmith.setPassword("pw")
+    bobSmith.setEmail("bob.smith@example.com")
+    bobSmith.addFine(6.50)   # over the $5.00 limit, so borrowing is blocked
+    library.addUser(bobSmith)
+
+    librarian: Librarian = Librarian("admin", "Kelvin Kariuki")
     librarian.setPassword("password")
+    librarian.setEmail("admin@example.com")
     library.addUser(librarian)
 
     return library
+
 
 def open_library(path: str | Path) -> Library:
     db.init_db(path)
@@ -49,8 +74,10 @@ def open_library(path: str | Path) -> Library:
         db.save_library(build_library(), path)
     return db.load_library(path)
 
+
 library: Library = open_library(DATABASE_PATH)
-controller = LibraryController(library)
+controller: LibraryController = LibraryController(library)
+
 
 def persist() -> str | None:
     global library, controller
@@ -58,7 +85,7 @@ def persist() -> str | None:
         db.save_library(library, DATABASE_PATH)
         return None
     except sqlite3.Error as error:
-        user = controller._currentUser
+        user: User | None = controller._currentUser
         library = db.load_library(DATABASE_PATH)
         old_message: str | None = controller.lastMessage
         controller = LibraryController(library)
@@ -67,6 +94,7 @@ def persist() -> str | None:
         controller.lastMessage = old_message
 
         return f"The database refused the change, so it was undone: {error}"
+
 
 def call(method: Callable[..., Any], *arguments: Any) -> tuple[Any, Message | None]:
 
@@ -80,11 +108,11 @@ def call(method: Callable[..., Any], *arguments: Any) -> tuple[Any, Message | No
         return None, {"kind": "err",
                       "text": f"Not implemented: {error or name + '()'}"}
     except Exception as error:
-        return None, {"kind": "err", 
+        return None, {"kind": "err",
                       "text": f"{name}() raised {type(error).__name__}: {error}"}
 
-    text: str = controller.lastMessage
-    database_error: str = persist()
+    text: str | None = controller.lastMessage
+    database_error: str | None = persist()
     if database_error:
         return False, {"kind": "err", "text": database_error}
     if result is True:
@@ -93,14 +121,17 @@ def call(method: Callable[..., Any], *arguments: Any) -> tuple[Any, Message | No
         return result, {"kind": "err", "text": text or f"{name}() failed."}
     return result, {"kind": "info", "text": text} if text else None
 
+
 def current_user() -> User | None:
     try:
         return controller.getCurrentUser()
     except Exception:
         return None
 
+
 def is_librarian(user: User | None) -> bool:
     return isinstance(user, Librarian)
+
 
 def to_integer(value: str | None, field: str, default: int | None = None) -> int:
     """Turn form text into an int, or raise ValueError with a friendly text."""
@@ -111,16 +142,47 @@ def to_integer(value: str | None, field: str, default: int | None = None) -> int
         return int(value)
     except ValueError:
         raise ValueError(f"{field} must be a whole number.")
- 
- 
-def to_float(value: str | None, field: str) -> float:
-    try:
-        return float((value or "").strip())
-    except ValueError:
-        raise ValueError(f"{field} must be a number.")
+
 
 def bad_input(error: ValueError) -> Message:
     return {"kind": "err", "text": str(error)}
+
+
+def form_text(field: str) -> str:
+    """One form field exactly as typed (spaces kept), so the controller can
+    reject blank or space-only entries with its own message."""
+    return request.form.get(field, "")
+
+
+def optional_text(field: str) -> str | None:
+    """A form field that may be left empty: None means 'don't change it'."""
+    value: str = request.form.get(field, "")
+    return value if value != "" else None
+
+
+def last_email() -> dict[str, str] | None:
+    """The newest simulated email the controller 'sent' (forgot username/password)."""
+    if not controller.sentEmails:
+        return None
+    address: str
+    subject: str
+    body: str
+    address, subject, body = controller.sentEmails[-1]
+    return {"to": address, "subject": subject, "body": body}
+
+
+def book_row(book: Book) -> Row:
+    return {"title": book.getTitle(), "authors": ", ".join(book.getAuthors()),
+            "year": book.getYear(), "isbn": book.getISBN(),
+            "copy": book.getCopyNumber(), "status": book.getStatus().value}
+
+
+def patron_row(patron: Patron) -> Row:
+    return {"loginID": patron.getloginID(), "name": patron.getName(),
+            "card": patron.getCardNumber(), "address": patron.getAddress() or "",
+            "phone": patron.getPhone() or "", "email": patron.getEmail() or "",
+            "fines": patron.getFines()}
+
 
 def my_loans() -> tuple[list[Row] | None, str | None]:
     user: User | None = current_user()
@@ -131,13 +193,14 @@ def my_loans() -> tuple[list[Row] | None, str | None]:
         rows: list[Row] = []
         loan: LoanRecord
         for loan in user.activeLoans():
-            book = loan.getBook()
+            book: Book = loan.getBook()
             rows.append({"title": book.getTitle(), "isbn": book.getISBN(),
-                                     "copy": book.getCopyNumber(), "due": loan.getDueDate(),
-                                     "status": book.getStatus().value})
+                         "copy": book.getCopyNumber(), "due": loan.getDueDate(),
+                         "status": book.getStatus().value})
         return rows, None
     except Exception as error:
         return None, f"Could not list your loans: {type(error).__name__}: {error}"
+
 
 @app.context_processor
 def inject_globals() -> dict[str, Any]:
@@ -150,6 +213,7 @@ def inject_globals() -> dict[str, Any]:
         today = None
     return {"user": user, "librarian": is_librarian(user), "today": today}
 
+
 def login_required(view: Callable[..., Page]) -> Callable[..., Page]:
     @wraps(view)
     def wrapper(*arguments: Any, **keyword_arguments: Any) -> Page:
@@ -158,17 +222,23 @@ def login_required(view: Callable[..., Page]) -> Callable[..., Page]:
         return view(*arguments, **keyword_arguments)
     return wrapper
 
+
 def librarian_required(view: Callable[..., Page]) -> Callable[..., Page]:
+    """Patrons are sent back to the menu, which shows an 'Access denied' warning."""
     @wraps(view)
     def wrapper(*arguments: Any, **keyword_arguments: Any) -> Page:
         user: User | None = current_user()
         if user is None:
             return redirect(url_for("login"))
         if not is_librarian(user):
-            return redirect(url_for("menu"))
+            return redirect(url_for("menu", denied="yes"))
         return view(*arguments, **keyword_arguments)
     return wrapper
 
+
+# ---------------------------------------------------------------------------
+# Login / Logout / Forgot username / Forgot password / Menu
+# ---------------------------------------------------------------------------
 
 @app.route("/")
 def index() -> Page:
@@ -183,7 +253,7 @@ def login() -> Page:
         password: str = request.form.get("password", "")
         if not loginID or not password:
             message = {"kind": "err",
-                   "text": "Please enter both your loginID and password."}
+                       "text": "Please enter both your loginID and password."}
         else:
             succeeded: Any
             succeeded, message = call(controller.login, loginID, password)
@@ -192,9 +262,34 @@ def login() -> Page:
                     return redirect(url_for("menu"))
                 _result, message = call(controller.getCurrentUser)
                 message = message or {"kind": "err", "text":
-                              "login() returned True but did not set the "
-                              "current user, so getCurrentUser() is None."}
+                                      "login() returned True but did not set the "
+                                      "current user, so getCurrentUser() is None."}
     return render_template("login.html", msg=message)
+
+
+@app.route("/forgot-username", methods=["GET", "POST"])
+def forgot_username() -> Page:
+    message: Message | None = None
+    email: dict[str, str] | None = None
+    if request.method == "POST":
+        emailsBefore: int = len(controller.sentEmails)
+        _result, message = call(controller.recoverUsername, form_text("email"))
+        if len(controller.sentEmails) > emailsBefore:
+            email = last_email()
+    return render_template("forgot_username.html", msg=message, email=email)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password() -> Page:
+    message: Message | None = None
+    email: dict[str, str] | None = None
+    if request.method == "POST":
+        emailsBefore: int = len(controller.sentEmails)
+        _result, message = call(controller.resetPassword,
+                                form_text("loginID"), form_text("email"))
+        if len(controller.sentEmails) > emailsBefore:
+            email = last_email()
+    return render_template("forgot_password.html", msg=message, email=email)
 
 
 @app.route("/logout")
@@ -207,19 +302,28 @@ def logout() -> Page:
 @app.route("/menu")
 @login_required
 def menu() -> Page:
-    return render_template("menu.html")
+    message: Message | None = None
+    if request.args.get("denied"):
+        message = {"kind": "err",
+                   "text": "Access denied: this is a librarian-only function."}
+    return render_template("menu.html", msg=message)
+
+
+# ---------------------------------------------------------------------------
+# Patron pages (a librarian can also borrow and take payments for a patron)
+# ---------------------------------------------------------------------------
 
 @app.route("/borrow", methods=["GET", "POST"])
 @login_required
 def borrow() -> Page:
     message: Message | None = None
     if request.method == "POST":
-        try:
-            copy_number: int = to_integer(request.form.get("copyNumber"), "Copy number")
+        if is_librarian(current_user()):
+            _result, message = call(controller.borrowForPatron, form_text("patron"),
+                                    form_text("isbn"), form_text("copyNumber"))
+        else:
             _result, message = call(controller.borrowBook,
-                          request.form.get("isbn", "").strip(), copy_number)
-        except ValueError as error:
-            message = bad_input(error)
+                                    form_text("isbn"), form_text("copyNumber"))
     return render_template("borrow.html", msg=message)
 
 
@@ -228,24 +332,21 @@ def borrow() -> Page:
 def return_book() -> Page:
     message: Message | None = None
     if request.method == "POST":
-        try:
-            copy_number: int = to_integer(request.form.get("copyNumber"), "Copy number")
-            _result, message = call(controller.returnBook,
-                          request.form.get("isbn", "").strip(), copy_number)
-        except ValueError as error:
-            message = bad_input(error)
+        _result, message = call(controller.returnBook,
+                                form_text("isbn"), form_text("copyNumber"))
     loans: list[Row] | None
     loans_error: str | None
     loans, loans_error = my_loans()
     return render_template("return.html", msg=message, loans=loans,
                            loans_error=loans_error)
+
+
 @app.route("/hold", methods=["GET", "POST"])
 @login_required
 def hold() -> Page:
     message: Message | None = None
     if request.method == "POST":
-        _result, message = call(controller.placeHold,
-                      request.form.get("isbn", "").strip())
+        _result, message = call(controller.placeHold, form_text("isbn"))
     return render_template("hold.html", msg=message)
 
 
@@ -254,17 +355,21 @@ def hold() -> Page:
 def renew() -> Page:
     message: Message | None = None
     if request.method == "POST":
-        try:
-            copy_number: int = to_integer(request.form.get("copyNumber"), "Copy number")
-            _result, message = call(controller.renewBook,
-                          request.form.get("isbn", "").strip(), copy_number)
-        except ValueError as error:
-            message = bad_input(error)
+        _result, message = call(controller.renewBook,
+                                form_text("isbn"), form_text("copyNumber"))
     loans: list[Row] | None
     loans_error: str | None
     loans, loans_error = my_loans()
     return render_template("renew.html", msg=message, loans=loans,
                            loans_error=loans_error)
+
+
+SEARCH_FIELDS: list[tuple[str, str]] = [("title", "Title (T)"), ("author", "Author (A)"),
+                                        ("isbn", "ISBN (#)")]
+SORT_CHOICES: list[tuple[str, str]] = [("title", "Title A-Z"),
+                                       ("author", "Author last name A-Z"),
+                                       ("year", "Year, oldest first"),
+                                       ("year-desc", "Year, newest first")]
 
 
 @app.route("/search", methods=["GET", "POST"])
@@ -274,56 +379,40 @@ def search() -> Page:
     books: list[Row] | None = None
     form: ImmutableMultiDict[str, str] = request.form
     if request.method == "POST":
-        title: str = form.get("title", "").strip()
-        author: str = form.get("author", "").strip()
-        try:
-            fromYear: int = to_integer(form.get("fromYear"), "From year", default=0)
-            toYear: int = to_integer(form.get("toYear"), "To year", default=0)
-            if not title and not author:
-                message = {"kind": "err", "text": "Please enter a title or an author."}
-            elif fromYear and toYear and fromYear > toYear:
-                message = {"kind": "err", "text": "The From year must be earlier "
-                       "than or equal to the To year."}
-            else:
-                result: list[Book] | None
-                result, message = call(controller.searchBooks,
-                                   title, author, fromYear, toYear)
-                if result is not None:
-                    books = []
-                    book: Book
-                    for book in result:
-                        books.append({"title": book.getTitle(),
-                                      "authors": ", ".join(book.getAuthors()),
-                                      "year": book.getYear(), "isbn": book.getISBN(),
-                                      "copy": book.getCopyNumber(),
-                                      "status": book.getStatus().value})
-                    message = message or {"kind": "info", "text":
-                                  f"{len(books)} book(s) found." if books else
-                                  "No books match your search."}
-        except ValueError as error:
-            message = bad_input(error)
-        except Exception as error:
-            message = {"kind": "err", "text": f"{type(error).__name__}: {error}"}
-    return render_template("search.html", msg=message, books=books, form=form)
+        result: list[Book] | None
+        result, message = call(controller.searchBooksBy, form.get("field", "title"),
+                               form_text("term"), form.get("sortBy", "title"))
+        if result:
+            books = [book_row(book) for book in result]
+    return render_template("search.html", msg=message, books=books, form=form,
+                           fields=SEARCH_FIELDS, sorts=SORT_CHOICES)
+
 
 @app.route("/pay", methods=["GET", "POST"])
 @login_required
 def pay() -> Page:
+    """The amount goes to the controller exactly as typed, so the controller
+    rejects letters, blanks and wrong amounts with its own messages."""
     message: Message | None = None
-    if request.method == "POST":
-        try:
-            amount: float = to_float(request.form.get("amount"), "Payment amount")
-            if amount <= 0:
-                message = {"kind": "err",
-                       "text": "Please enter an amount greater than $0.00."}
-            else:
-                _result, message = call(controller.payFine, amount)
-                message = message or {"kind": "ok",
-                              "text": f"Payment of ${amount:.2f} received."}
-        except ValueError as error:
-            message = bad_input(error)
     user: User | None = current_user()
-    fines: float | None = user.getFines() if isinstance(user, Patron) else None
+    patronText: str = form_text("patron")
+    if request.method == "POST":
+        confirmDonation: bool = request.form.get("confirmDonation") == "yes"
+        patronForPayment: str | None = patronText if is_librarian(user) else None
+        remainingFines: float | None
+        remainingFines, message = call(controller.payFine, form_text("amount"),
+                                       patronForPayment, confirmDonation)
+        # payFine returns the new balance, or None when the payment was refused.
+        if message is not None:
+            message["kind"] = "ok" if remainingFines is not None else "err"
+    fines: float | None = None
+    if isinstance(user, Patron):
+        fines = user.getFines()
+    elif is_librarian(user) and patronText.strip():
+        savedMessage: str | None = controller.lastMessage
+        patron: Patron | None = controller.findPatron(patronText)
+        controller.lastMessage = savedMessage
+        fines = patron.getFines() if patron else None
     return render_template("pay.html", msg=message, fines=fines)
 
 
@@ -334,6 +423,11 @@ LIBRARIAN_REPORTS: list[ReportType] = [ReportType.BORROWED_IN_PERIOD,
                                        ReportType.BOOKS_ON_SHELF,
                                        ReportType.BOOKS_ON_HOLD,
                                        ReportType.PATRON_INFO]
+# The daily reports are the period reports for the current library date only.
+DAILY_REPORTS: dict[str, tuple[str, ReportType]] = {
+    "DAILY_BORROW": ("Daily Borrow Report", ReportType.BORROWED_IN_PERIOD),
+    "DAILY_RETURN": ("Daily Return Report", ReportType.RETURNED_IN_PERIOD),
+}
 
 
 @app.route("/report", methods=["GET", "POST"])
@@ -341,23 +435,36 @@ LIBRARIAN_REPORTS: list[ReportType] = [ReportType.BORROWED_IN_PERIOD,
 def report() -> Page:
     message: Message | None = None
     text: str | None = None
-    types: list[ReportType] = (LIBRARIAN_REPORTS if is_librarian(current_user())
-                               else PATRON_REPORTS)
+    librarianUser: bool = is_librarian(current_user())
+    types: list[ReportType] = LIBRARIAN_REPORTS if librarianUser else PATRON_REPORTS
+    daily: dict[str, tuple[str, ReportType]] = DAILY_REPORTS if librarianUser else {}
     if request.method == "POST":
+        choice: str = request.form.get("reportType", "")
+        criteria: str = request.form.get("criteria", "").strip()
         reportType: ReportType | None
-        try:
-            reportType = ReportType[request.form.get("reportType", "")]
-        except KeyError:
-            reportType = None
+        if choice in daily:
+            reportType = daily[choice][1]
+            today: date = library.getCurrentDate()
+            criteria = f"{today} to {today}"
+        else:
+            try:
+                reportType = ReportType[choice]
+            except KeyError:
+                reportType = None
         if reportType is None or reportType not in types:
             message = {"kind": "err", "text": "Please choose a report."}
         else:
-            text, message = call(controller.generateReport, reportType,
-                             request.form.get("criteria", "").strip())
+            text, message = call(controller.generateReport, reportType, criteria)
             if text is not None and not message:
                 message = {"kind": "info",
-                       "text": f"{reportType.value} (generated {library.getCurrentDate()})"}
-    return render_template("report.html", msg=message, report=text, types=types)
+                           "text": f"{reportType.value} (generated {library.getCurrentDate()})"}
+    return render_template("report.html", msg=message, report=text, types=types,
+                           daily=daily)
+
+
+# ---------------------------------------------------------------------------
+# Librarian pages
+# ---------------------------------------------------------------------------
 
 @app.route("/add-book", methods=["GET", "POST"])
 @librarian_required
@@ -372,12 +479,12 @@ def add_book() -> Page:
         shelfID: str = form.get("shelfID", "").strip()
         if not (isbn and title and authors and form.get("year", "").strip() and shelfID):
             message = {"kind": "err", "text": "Please fill in ISBN, title, "
-                   "author(s), year, and shelf ID."}
+                       "author(s), year, and shelf ID."}
         else:
             try:
                 year: int = to_integer(form.get("year"), "Year")
                 _result, message = call(controller.addBook, isbn, title, authors, year,
-                              shelfID)
+                                        shelfID)
             except ValueError as error:
                 message = bad_input(error)
     return render_template("add_book.html", msg=message)
@@ -388,12 +495,8 @@ def add_book() -> Page:
 def remove_book() -> Page:
     message: Message | None = None
     if request.method == "POST":
-        try:
-            copy_number: int = to_integer(request.form.get("copyNumber"), "Copy number")
-            _result, message = call(controller.removeBook,
-                          request.form.get("isbn", "").strip(), copy_number)
-        except ValueError as error:
-            message = bad_input(error)
+        _result, message = call(controller.removeBook,
+                                form_text("isbn"), form_text("copyNumber"))
     return render_template("remove_book.html", msg=message)
 
 
@@ -402,50 +505,74 @@ def remove_book() -> Page:
 def move_book() -> Page:
     message: Message | None = None
     if request.method == "POST":
-        try:
-            copy_number: int = to_integer(request.form.get("copyNumber"), "Copy number")
-            _result, message = call(controller.moveBook,
-                          request.form.get("isbn", "").strip(), copy_number,
-                          request.form.get("shelfID", "").strip())
-        except ValueError as error:
-            message = bad_input(error)
+        _result, message = call(controller.moveBook,
+                                form_text("isbn"), form_text("copyNumber"),
+                                request.form.get("shelfID", "").strip())
     return render_template("move_book.html", msg=message)
+
+
+EDITABLE_STATUSES: list[BookStatus] = [BookStatus.ON_SHELF, BookStatus.LOST,
+                                       BookStatus.DAMAGED, BookStatus.IN_REPAIR]
+
+
+@app.route("/book-status", methods=["GET", "POST"])
+@librarian_required
+def book_status() -> Page:
+    message: Message | None = None
+    if request.method == "POST":
+        status: BookStatus | None
+        try:
+            status = BookStatus[request.form.get("status", "")]
+        except KeyError:
+            status = None
+        if status is None:
+            message = {"kind": "err", "text": "Please choose a status."}
+        else:
+            _result, message = call(controller.updateBookStatus,
+                                    form_text("isbn"), form_text("copyNumber"), status)
+    return render_template("book_status.html", msg=message, statuses=EDITABLE_STATUSES)
 
 
 @app.route("/patrons", methods=["GET", "POST"])
 @librarian_required
 def patrons() -> Page:
-    """Add or Delete a Patron. (Update is left out for now.)"""
+    """Patron Management: search by last name, add, update and delete."""
     message: Message | None = None
+    found: list[Row] | None = None
     form: ImmutableMultiDict[str, str] = request.form
     if request.method == "POST":
         action: str | None = form.get("action")
-        loginID: str = form.get("loginID", "").strip()
-        name: str = form.get("name", "").strip()
-        if not loginID:
-            message = {"kind": "err", "text": "Please enter a loginID."}
+        loginID: str = form_text("loginID")
+        if action == "search":
+            result: list[Patron] | None
+            result, message = call(controller.searchPatrons, form_text("lastName"))
+            if result:
+                found = [patron_row(patron) for patron in result]
         elif action == "add":
-            if not name:
-                message = {"kind": "err", "text": "Please enter the patron name."}
-            else:
-                _result, message = call(controller.addPatron, loginID, name)
+            _result, message = call(controller.addPatron, loginID, form_text("name"),
+                                    optional_text("password"), optional_text("address"),
+                                    optional_text("phone"), optional_text("email"))
+        elif action == "update":
+            _result, message = call(controller.updatePatron, loginID,
+                                    optional_text("name"), optional_text("address"),
+                                    optional_text("phone"), optional_text("email"))
         elif action == "delete":
             _result, message = call(controller.deletePatron, loginID)
         else:
-            message = {"kind": "err", "text": "Please choose Add or Delete."}
-    return render_template("patrons.html", msg=message)
+            message = {"kind": "err", "text": "Please choose an action."}
+    return render_template("patrons.html", msg=message, found=found)
 
 
 @app.route("/next-day", methods=["GET", "POST"])
-@librarian_required
+@login_required
 def next_day() -> Page:
+    """Open to any logged-in user on purpose: when a patron presses the button,
+    the controller answers 'Access denied' (test case 'non-librarian')."""
     message: Message | None = None
     step: str = "start"
     if request.method == "POST":
         if request.form.get("confirm") == "yes":
             _result, message = call(controller.nextDay)
-            message = message or {"kind": "ok",
-                          "text": f"The library date is now {library.getCurrentDate()}."}
             step = "done"
         else:
             step = "confirm"

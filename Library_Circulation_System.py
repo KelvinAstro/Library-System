@@ -612,7 +612,12 @@ class ReportGenerator:
         """Books whose loanDate is between fromDate and toDate (inclusive)."""
         title: str = f"Books borrowed from {fromDate} to {toDate}"
         lines: List[str] = []
-        for loan in self._library.allLoans():
+        # Sorted by loan date, then title, then copy number.
+        loansInOrder: List[LoanRecord] = sorted(
+            self._library.allLoans(),
+            key=lambda loan: (loan.getLoanDate(), loan.getBook().getTitle().lower(),
+                              loan.getBook().getCopyNumber()))
+        for loan in loansInOrder:
             loanDate: date = loan.getLoanDate()
             if fromDate <= loanDate <= toDate:
                 lines.append(f"{self._describeBook(loan.getBook())}, "
@@ -624,7 +629,12 @@ class ReportGenerator:
         """Books whose returnDate is between fromDate and toDate (inclusive)."""
         title: str = f"Books returned from {fromDate} to {toDate}"
         lines: List[str] = []
-        for loan in self._library.allLoans():
+        # Sorted by return date, then title, then copy number.
+        returnedLoans: List[LoanRecord] = sorted(
+            (loan for loan in self._library.allLoans() if loan.getReturnDate() is not None),
+            key=lambda loan: (loan.getReturnDate(), loan.getBook().getTitle().lower(),
+                              loan.getBook().getCopyNumber()))
+        for loan in returnedLoans:
             returnDate: date | None = loan.getReturnDate()
             if returnDate is not None and fromDate <= returnDate <= toDate:
                 lines.append(f"{self._describeBook(loan.getBook())}, "
@@ -1044,6 +1054,9 @@ class LibraryController:
         if value > self.CASH_MAX:
             self._fail(f"Wrong amount? ${value:,.2f} is over the ${self.CASH_MAX:,.2f} cash limit for one payment. No payment was recorded.")
             return None
+        if value > patron.getFines() and not confirmDonation:
+            self._fail(f"${value:.2f} is more than the ${patron.getFines():.2f} owed. Confirm to record the extra as a donation.")
+            return None
         donation = patron.payFine(value)
         message = f"Payment of ${value:.2f} accepted. Remaining balance: ${patron.getFines():.2f}."
         if donation:
@@ -1054,6 +1067,8 @@ class LibraryController:
     def nextDay(self) -> bool:
         if not self._requireLibrarian():
             return False
+        if self._library.hasRunNextDayToday():
+            return self._fail("Next-day was already run today. Running it again would advance the library date twice.")
         self._library.advanceDate()
         today = self._today()
         expired = 0
@@ -1068,6 +1083,7 @@ class LibraryController:
                     book.setStatus(BookStatus.ON_LOAN)
                 expired += 1
         overdue = sum(1 for loan in self._library.allLoans() if loan.isOverdue(today))
+        self._library.recordNextDayRun()
         return self._ok(f"Library date is now {today:%b %d, %Y}. Expired holds removed: {expired}. Overdue books: {overdue}.")
 
     def addBook(self, isbn: str, title: str, authors: List[str], year: int, shelfID: str) -> bool:

@@ -4,7 +4,8 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS library_state (
     id                  INTEGER PRIMARY KEY CHECK (id = 1),
     library_date        TEXT    NOT NULL,          -- YYYY-MM-DD
-    last_patron_number  INTEGER NOT NULL DEFAULT 0
+    last_patron_number  INTEGER NOT NULL DEFAULT 0,
+    last_next_day_run   TEXT                       -- real date Next-Day last ran
 );
 
 CREATE TABLE IF NOT EXISTS shelves (
@@ -21,7 +22,8 @@ CREATE TABLE IF NOT EXISTS books (
     shelf_id     TEXT    REFERENCES shelves(shelf_id),
     status       TEXT    NOT NULL DEFAULT 'ON_SHELF'
                  CHECK (status IN ('ON_SHELF', 'ON_LOAN', 'ON_HOLD',
-                                   'ON_LOAN_AND_ON_HOLD')),
+                                   'ON_LOAN_AND_ON_HOLD', 'LOST',
+                                   'DAMAGED', 'IN_REPAIR')),
     PRIMARY KEY (isbn, copy_number)
 );
 
@@ -30,6 +32,8 @@ CREATE TABLE IF NOT EXISTS users (
     name           TEXT    NOT NULL,
     password_hash  TEXT,
     address        TEXT,
+    phone          TEXT,
+    email          TEXT,
     role           TEXT    NOT NULL CHECK (role IN ('PATRON', 'LIBRARIAN')),
     patron_number  INTEGER UNIQUE,                 
     fines          REAL    NOT NULL DEFAULT 0 CHECK (fines >= 0),

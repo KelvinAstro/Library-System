@@ -7,7 +7,7 @@
   <p class="hint">Enter your loginID and password.</p>
   <form method="post" autocomplete="off">
     <div class="row"><label for="loginID">Login ID</label>
-      <input type="text" id="loginID" name="loginID" placeholder="e.g. john" value="{{ request.form.loginID or '' }}"></div>
+      <input type="text" id="loginID" name="loginID" placeholder="e.g. Mjin" value="{{ request.form.loginID or '' }}"></div>
     <div class="row"><label for="password">Password</label>
       <input type="password" id="password" name="password"></div>
     <div class="actions">
@@ -16,4 +16,8 @@
     </div>
   </form>
   {{ message(msg) }}
+  <p class="hint links">
+    <a href="{{ url_for('forgot_username') }}">Forgot username?</a> &nbsp;|&nbsp;
+    <a href="{{ url_for('forgot_password') }}">Forgot password?</a>
+  </p>
 {% endblock %}

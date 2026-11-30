@@ -1,0 +1,11 @@
+{# The simulated email shown after Forgot username / Forgot password. #}
+{% macro sent_email(email) %}
+  {% if email %}
+    <div class="email">
+      <p class="hint">Simulated email (the LCS has no mail server):</p>
+      <p><strong>To:</strong> {{ email.to }}<br>
+         <strong>Subject:</strong> {{ email.subject }}</p>
+      <p>{{ email.body }}</p>
+    </div>
+  {% endif %}
+{% endmacro %}

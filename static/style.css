@@ -89,3 +89,14 @@ pre.report {
   .inline { flex-direction: column; gap: 0; }
   .inline > div { margin-bottom: 12px; }
 }
+
+/* Submission 3 additions */
+.links { margin-top: 16px; }
+.links a { color: #1f3a68; }
+label.check { display: flex; gap: 6px; align-items: center; }
+.email { margin-top: 14px; padding: 10px 12px; border: 1px dashed #1f3a68; background: #fafcff; }
+main table { display: block; overflow-x: auto; }
+@media print {
+  #topbar, .no-print, .op { display: none; }
+  main { border: none; margin: 0; max-width: none; }
+}

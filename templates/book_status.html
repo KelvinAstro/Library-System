@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message, buttons, isbn_copy %}
+{% block title %}Update Book Status{% endblock %}
+{% block content %}
+  <h1>Update Book Status</h1>
+  <p class="op">LibraryController.updateBookStatus(isbn, copyNumber, status) : boolean</p>
+  <p class="hint">Mark a copy as lost, damaged or in repair, or put it back on the shelf.
+    Loan and hold statuses change by themselves when books are borrowed, returned or held.</p>
+  <form method="post" autocomplete="off">
+    {{ isbn_copy() }}
+    <div class="row"><label for="status">New status</label>
+      <select id="status" name="status">
+        {% for status in statuses %}
+          <option value="{{ status.name }}" {% if request.form.status == status.name %}selected{% endif %}>{{ status.value.replace('_', ' ').title() }}</option>
+        {% endfor %}
+      </select></div>
+    {{ buttons('Update Status') }}
+  </form>
+  {{ message(msg) }}
+{% endblock %}

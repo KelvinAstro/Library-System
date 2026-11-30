@@ -3,11 +3,11 @@
 {% block title %}Activate Next-Day{% endblock %}
 {% block content %}
   <h1>Activate Next-Day</h1>
-  <p class="op">LibraryController.nextDay() : void</p>
+  <p class="op">LibraryController.nextDay() : boolean</p>
   {% if today %}<p>Current library date: <strong>{{ today.strftime('%b %d, %Y') }}</strong></p>{% endif %}
   {% if step == 'start' %}
     <p class="hint">This moves the library date forward one day and runs the end-of-day updates:
-      expired holds are removed and overdue loans are marked. It cannot be undone.</p>
+      expired holds are removed and overdue loans are counted. It can be run once per day and cannot be undone.</p>
     <form method="post" class="actions">
       <button type="submit">Activate Next-Day</button>
       <a class="button secondary" href="{{ url_for('menu') }}">Cancel</a>

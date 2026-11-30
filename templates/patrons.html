@@ -1,21 +1,57 @@
 {% extends "base.html" %}
-{% from "_macros.html" import message, buttons %}
-{% block title %}Add/Delete a Patron{% endblock %}
+{% from "_macros.html" import message %}
+{% block title %}Patron Management{% endblock %}
 {% block content %}
-  <h1>Add/Delete a Patron</h1>
-  <p class="op">LibraryController.addPatron(loginID, name) / deletePatron(loginID) : boolean</p>
-  <p class="hint">Choose an action. Delete needs only the loginID.</p>
+  <h1>Patron Management</h1>
+  {{ message(msg) }}
+
+  <h2>Search patrons by last name</h2>
+  <p class="op">LibraryController.searchPatrons(lastName) : List&lt;Patron&gt;</p>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="action" value="search">
+    <div class="row"><label for="lastName">Last name</label>
+      <input type="text" id="lastName" name="lastName" placeholder="e.g. Jin" value="{{ request.form.lastName or '' }}"></div>
+    <div class="actions"><button type="submit">Search</button></div>
+  </form>
+  {% if found %}
+    <table>
+      <tr><th>Login ID</th><th>Name</th><th>Card</th><th>Address</th><th>Phone</th><th>Email</th><th>Fines</th></tr>
+      {% for patron in found %}
+      <tr><td>{{ patron.loginID }}</td><td>{{ patron.name }}</td><td>{{ patron.card }}</td>
+          <td>{{ patron.address }}</td><td>{{ patron.phone }}</td><td>{{ patron.email }}</td>
+          <td>${{ '%.2f' % patron.fines }}</td></tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+
+  <h2>Add, update or delete a patron</h2>
+  <p class="op">LibraryController.addPatron / updatePatron / deletePatron : boolean</p>
+  <p class="hint">Add needs a login ID and name. Update changes only the fields you fill in. Delete needs only the login ID.</p>
   <form method="post" autocomplete="off">
     <div class="row"><label for="action">Action</label>
-      <select id="action" name="action" onchange="document.getElementById('name').disabled = (this.value === 'delete');">
-        <option value="add" {% if request.form.action != 'delete' %}selected{% endif %}>Add</option>
-        <option value="delete" {% if request.form.action == 'delete' %}selected{% endif %}>Delete</option>
+      <select id="action" name="action">
+        {% for value, label in [('add', 'Add'), ('update', 'Update'), ('delete', 'Delete')] %}
+          <option value="{{ value }}" {% if request.form.action == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
       </select></div>
     <div class="row"><label for="loginID">Login ID</label>
       <input type="text" id="loginID" name="loginID" value="{{ request.form.loginID or '' }}"></div>
-    <div class="row"><label for="name">Name</label>
-      <input type="text" id="name" name="name" value="{{ request.form.name or '' }}" {% if request.form.action == 'delete' %}disabled{% endif %}></div>
-    {{ buttons('Save') }}
+    <div class="row"><label for="name">Full name</label>
+      <input type="text" id="name" name="name" value="{{ request.form.name or '' }}"></div>
+    <div class="row"><label for="password">Password (add only)</label>
+      <input type="password" id="password" name="password"></div>
+    <div class="row"><label for="address">Address</label>
+      <input type="text" id="address" name="address" value="{{ request.form.address or '' }}"></div>
+    <div class="row inline">
+      <div><label for="phone">Phone</label>
+        <input type="text" id="phone" name="phone" placeholder="555-123-4567" value="{{ request.form.phone or '' }}"></div>
+      <div><label for="email">Email</label>
+        <input type="text" id="email" name="email" value="{{ request.form.email or '' }}"></div>
+    </div>
+    <div class="actions">
+      <button type="submit">Save</button>
+      <button type="reset" class="secondary">Clear</button>
+      <a class="button secondary" href="{{ url_for('menu') }}">Cancel</a>
+    </div>
   </form>
-  {{ message(msg) }}
 {% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import message %}
+{% from "_email.html" import sent_email %}
+{% block title %}Forgot Username{% endblock %}
+{% block content %}
+  <h1>Forgot Username</h1>
+  <p class="op">LibraryController.recoverUsername(email) : boolean</p>
+  <p class="hint">Enter the email address on your account. Your username is emailed to it.</p>
+  <form method="post" autocomplete="off">
+    <div class="row"><label for="email">Email</label>
+      <input type="text" id="email" name="email" value="{{ request.form.email or '' }}"></div>
+    <div class="actions">
+      <button type="submit">Send Username</button>
+      <a class="button secondary" href="{{ url_for('login') }}">Back to Login</a>
+    </div>
+  </form>
+  {{ message(msg) }}
+  {{ sent_email(email) }}
+{% endblock %}

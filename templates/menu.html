@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import message %}
 {% block title %}Main Menu{% endblock %}
 {% set patron_items = [
   ('borrow', 'Borrow a Book'), ('return_book', 'Return a Book'),
@@ -6,8 +7,11 @@
   ('search', 'Search for Books'), ('pay', 'Pay Overdue Charges'),
   ('report', 'Print Report')] %}
 {% set librarian_items = [
-  ('add_book', 'Add a Book'), ('remove_book', 'Remove a Book'),
-  ('move_book', 'Move a Book'), ('patrons', 'Add/Delete a Patron'),
+  ('patrons', 'Patron Management'),
+  ('add_book', 'Add a Book'), ('book_status', 'Update Book Status'),
+  ('remove_book', 'Delete a Book'), ('move_book', 'Move a Book'),
+  ('borrow', 'Borrow a Book for a Patron'), ('return_book', 'Return a Book'),
+  ('pay', 'Take a Fine Payment'), ('search', 'Search for Books'),
   ('next_day', 'Activate Next-Day'), ('report', 'Print Report')] %}
 {% macro menu_list(items) %}
   <ul class="menu">
@@ -19,12 +23,11 @@
 {% block content %}
   <h1>Main Menu</h1>
   <p class="op">LibrarySystem.showMenu(user : User) : void</p>
+  {{ message(msg) }}
   <p class="hint">Choose what you want to do.</p>
   {% if librarian %}
     <h2>Librarian functions</h2>
     {{ menu_list(librarian_items) }}
-    <h2>Patron functions</h2>
-    {{ menu_list(patron_items[:6]) }}
   {% else %}
     <h2>Patron functions</h2>
     {{ menu_list(patron_items) }}

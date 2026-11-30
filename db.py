@@ -60,6 +60,7 @@ def load_library(path: str | Path) -> Library:
 
     library._currentDate = cast(date, _to_date(state["library_date"]))
     library._lastPatronNumber = state["last_patron_number"]
+    library._lastNextDayRun = _to_date(state["last_next_day_run"])
 
     row: sqlite3.Row
 
@@ -98,6 +99,8 @@ def load_library(path: str | Path) -> Library:
             user = patron
         user._password = row["password_hash"]
         user._address = row["address"]
+        user._phone = row["phone"]
+        user._email = row["email"]
         library.addUser(user)
         users[row["login_id"]] = user
 
@@ -133,8 +136,9 @@ def save_library(library: Library, path: str | Path) -> None:
     try:
         with connection:
             connection.execute("UPDATE library_state SET library_date = ?, "
-                         "last_patron_number = ? WHERE id = 1",
-                         (today, library._lastPatronNumber))
+                         "last_patron_number = ?, last_next_day_run = ? WHERE id = 1",
+                         (today, library._lastPatronNumber,
+                          _to_string(library._lastNextDayRun)))
 
             # Books, shelves, loans and holds are rewritten from scratch.
             table: str
@@ -174,14 +178,17 @@ def save_library(library: Library, path: str | Path) -> None:
                 fines = cast(Patron, user)._fines if is_patron else 0.0
                 connection.execute(
                     "INSERT INTO users (login_id, name, password_hash, address, "
-                    "role, patron_number, fines) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "phone, email, role, patron_number, fines) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(login_id) DO UPDATE SET name = excluded.name, "
                     "password_hash = excluded.password_hash, "
-                    "address = excluded.address, role = excluded.role, "
+                    "address = excluded.address, phone = excluded.phone, "
+                    "email = excluded.email, role = excluded.role, "
                     "patron_number = excluded.patron_number, "
                     "fines = excluded.fines",
                     (user.getloginID(), user.getName(), hash_password(user._password),
-                     user._address, "PATRON" if is_patron else "LIBRARIAN",
+                     user._address, user._phone, user._email,
+                     "PATRON" if is_patron else "LIBRARIAN",
                      cast(Patron, user)._patronNumber if is_patron else None, fines))
                 user._password = hash_password(user._password)
 

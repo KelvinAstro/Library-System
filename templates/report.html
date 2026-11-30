@@ -4,15 +4,19 @@
 {% block content %}
   <h1>Print Report</h1>
   <p class="op">LibraryController.generateReport(reportType, criteria) : String</p>
+  <div class="no-print">
   <p class="hint">
-    {% if librarian %}Choose a report. For period reports enter a date range such as 2026-11-01 to 2026-11-20; for others enter a shelf ID or loginID.
+    {% if librarian %}The daily reports use today's library date. For a period report enter a date range such as 2026-11-01 to 2026-11-20; for others enter a shelf ID or loginID.
     {% else %}Choose a report about your account.{% endif %}
   </p>
   <form method="post" autocomplete="off">
     <div class="row"><label for="reportType">Report</label>
       <select id="reportType" name="reportType">
-        {% for t in types %}
-          <option value="{{ t.name }}" {% if request.form.reportType == t.name %}selected{% endif %}>{{ t.value.replace('_', ' ').title() }}</option>
+        {% for key, item in daily.items() %}
+          <option value="{{ key }}" {% if request.form.reportType == key %}selected{% endif %}>{{ item[0] }}</option>
+        {% endfor %}
+        {% for reportType in types %}
+          <option value="{{ reportType.name }}" {% if request.form.reportType == reportType.name %}selected{% endif %}>{{ reportType.value.replace('_', ' ').title() }}</option>
         {% endfor %}
       </select></div>
     {% if librarian %}
@@ -22,5 +26,9 @@
     {{ buttons('Show Report') }}
   </form>
   {{ message(msg) }}
-  {% if report %}<pre class="report">{{ report }}</pre>{% endif %}
+  </div>
+  {% if report %}
+    <pre class="report">{{ report }}</pre>
+    <div class="actions no-print"><button type="button" onclick="window.print()">Print</button></div>
+  {% endif %}
 {% endblock %}

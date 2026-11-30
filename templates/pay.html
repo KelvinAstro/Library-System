@@ -2,13 +2,20 @@
 {% from "_macros.html" import message, buttons %}
 {% block title %}Pay Overdue Charges{% endblock %}
 {% block content %}
-  <h1>Pay Overdue Charges</h1>
-  <p class="op">LibraryController.payFine(amount) : double</p>
+  <h1>{% if librarian %}Take a Fine Payment{% else %}Pay Overdue Charges{% endif %}</h1>
+  <p class="op">LibraryController.payFine(amount, patronID, confirmDonation) : double</p>
   {% if fines is not none %}<p>Fines owed: <strong>${{ '%.2f' % fines }}</strong></p>{% endif %}
-  <p class="hint">Any amount over what you owe is kept as a donation to the library.</p>
+  <p class="hint">Cash only, up to $500.00 per payment, for example 1.80.
+    An amount over what is owed is kept as a donation if you tick the box.</p>
   <form method="post" autocomplete="off">
-    <div class="row"><label for="amount">Payment amount ($)</label>
-      <input type="number" id="amount" name="amount" step="0.01" min="0.01" required></div>
+    {% if librarian %}
+    <div class="row"><label for="patron">Patron (card number, login ID or name)</label>
+      <input type="text" id="patron" name="patron" placeholder="e.g. P-100002" value="{{ request.form.patron or '' }}"></div>
+    {% endif %}
+    <div class="row"><label for="amount">Cash received ($)</label>
+      <input type="text" id="amount" name="amount" placeholder="1.80" value="{{ request.form.amount or '' }}"></div>
+    <div class="row"><label class="check"><input type="checkbox" name="confirmDonation" value="yes">
+      Record any extra as a donation</label></div>
     {{ buttons('Pay') }}
   </form>
   {{ message(msg) }}
