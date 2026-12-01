@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Full Library Catalog{% endblock %}
+{% block content %}
+  <h1>Full Library Catalog</h1>
+  <form method="get" class="row inline" autocomplete="off">
+    <div><label for="orderBy">Order by</label>
+      <select id="orderBy" name="orderBy" onchange="this.form.submit()">
+        {% for value, label in orders.items() %}
+          <option value="{{ value }}" {% if orderBy == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></div>
+  </form>
+  <p class="hint">{{ books|length }} cop{{ 'y' if books|length == 1 else 'ies' }} in the library.</p>
+  {% if books %}
+    <table>
+      <tr><th>Title</th><th>Author(s)</th><th>Year</th><th>ISBN</th><th>Copy</th><th>Shelf</th><th>Status</th></tr>
+      {% for book in books %}
+      <tr><td>{{ book.title }}</td><td>{{ book.authors }}</td><td>{{ book.year }}</td>
+          <td>{{ book.isbn }}</td><td>{{ book.copyNumber }}</td><td>{{ book.shelf }}</td><td>{{ book.status }}</td></tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+  <div class="actions"><a class="button secondary" href="{{ url_for('menu') }}">Back to Main Menu</a></div>
+{% endblock %}

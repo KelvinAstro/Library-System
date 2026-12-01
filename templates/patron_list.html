@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}All Patrons{% endblock %}
+{% block content %}
+  <h1>All Patrons</h1>
+  <form method="get" class="row inline" autocomplete="off">
+    <div><label for="orderBy">Order by</label>
+      <select id="orderBy" name="orderBy" onchange="this.form.submit()">
+        {% for value, label in orders.items() %}
+          <option value="{{ value }}" {% if orderBy == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></div>
+  </form>
+  <p class="hint">{{ patrons|length }} patron{{ '' if patrons|length == 1 else 's' }}.</p>
+  {% if patrons %}
+    <table>
+      <tr><th>Name</th><th>Login ID</th><th>Card</th><th>Address</th><th>Phone</th><th>Email</th>
+          <th>Loans</th><th>Holds</th><th>Fines</th></tr>
+      {% for patron in patrons %}
+      <tr><td>{{ patron.name }}</td><td>{{ patron.loginID }}</td><td>{{ patron.card }}</td>
+          <td>{{ patron.address }}</td><td>{{ patron.phone }}</td><td>{{ patron.email }}</td>
+          <td>{{ patron.loans }}</td><td>{{ patron.holds }}</td><td>${{ '%.2f' % patron.fines }}</td></tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+  <div class="actions"><a class="button secondary" href="{{ url_for('menu') }}">Back to Main Menu</a></div>
+{% endblock %}

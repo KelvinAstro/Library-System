@@ -174,7 +174,7 @@ def last_email() -> dict[str, str] | None:
 def book_row(book: Book) -> Row:
     return {"title": book.getTitle(), "authors": ", ".join(book.getAuthors()),
             "year": book.getYear(), "isbn": book.getISBN(),
-            "copy": book.getCopyNumber(), "status": book.getStatus().value}
+            "copyNumber": book.getCopyNumber(), "status": book.getStatus().value}
 
 
 def patron_row(patron: Patron) -> Row:
@@ -195,7 +195,7 @@ def my_loans() -> tuple[list[Row] | None, str | None]:
         for loan in user.activeLoans():
             book: Book = loan.getBook()
             rows.append({"title": book.getTitle(), "isbn": book.getISBN(),
-                         "copy": book.getCopyNumber(), "due": loan.getDueDate(),
+                         "copyNumber": book.getCopyNumber(), "due": loan.getDueDate(),
                          "status": book.getStatus().value})
         return rows, None
     except Exception as error:
@@ -386,6 +386,66 @@ def search() -> Page:
             books = [book_row(book) for book in result]
     return render_template("search.html", msg=message, books=books, form=form,
                            fields=SEARCH_FIELDS, sorts=SORT_CHOICES)
+
+
+CATALOG_ORDERS: dict[str, str] = {"title": "Title A-Z", "author": "Author last name A-Z"}
+
+
+def author_last_name(book: Book) -> str:
+    authors: list[str] = book.getAuthors()
+    return authors[0].split()[-1].lower() if authors and authors[0].strip() else ""
+
+
+@app.route("/catalog")
+@login_required
+def catalog() -> Page:
+    """Every copy in the library, ordered by title or by author."""
+    orderBy: str = request.args.get("orderBy", "title")
+    if orderBy not in CATALOG_ORDERS:
+        orderBy = "title"
+    books: list[Book] = library.allBooks()
+    if orderBy == "author":
+        books.sort(key=lambda book: (author_last_name(book), book.getTitle().lower(),
+                                     book.getCopyNumber()))
+    else:
+        books.sort(key=lambda book: (book.getTitle().lower(), book.getCopyNumber()))
+    rows: list[Row] = []
+    book: Book
+    for book in books:
+        shelf: Shelf | None = book.getShelf()
+        rows.append(dict(book_row(book), shelf=shelf.getShelfID() if shelf else ""))
+    return render_template("catalog.html", books=rows, orderBy=orderBy,
+                           orders=CATALOG_ORDERS)
+
+
+PATRON_ORDERS: dict[str, str] = {"lastName": "Last name A-Z", "loginID": "Login ID A-Z",
+                                 "card": "Library card number"}
+
+
+@app.route("/patron-list")
+@librarian_required
+def patron_list() -> Page:
+    """Every patron with contact details and fines (librarians only)."""
+    orderBy: str = request.args.get("orderBy", "lastName")
+    if orderBy not in PATRON_ORDERS:
+        orderBy = "lastName"
+    patronsInOrder: list[Patron] = library.allPatrons()
+    if orderBy == "loginID":
+        patronsInOrder.sort(key=lambda patron: patron.getloginID().lower())
+    elif orderBy == "card":
+        patronsInOrder.sort(key=lambda patron: patron.getPatronNumber())
+    else:
+        patronsInOrder.sort(key=lambda patron: (patron.getLastName().lower(),
+                                                patron.getFirstName().lower()))
+    rows: list[Row] = []
+    patron: Patron
+    for patron in patronsInOrder:
+        row: Row = patron_row(patron)
+        row["loans"] = len(patron.activeLoans())
+        row["holds"] = len(patron.getHolds())
+        rows.append(row)
+    return render_template("patron_list.html", patrons=rows, orderBy=orderBy,
+                           orders=PATRON_ORDERS)
 
 
 @app.route("/pay", methods=["GET", "POST"])

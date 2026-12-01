@@ -269,10 +269,10 @@ class Book:
     def setStatus(self, status: BookStatus) -> None:
         self._status = status
 
-    def getShelf(self) -> str | None:
+    def getShelf(self) -> Shelf | None:
         return self._shelf
 
-    def setShelf(self, shelf: str) -> bool:
+    def setShelf(self, shelf: Shelf | None) -> bool:
         """Move this book to shelf. The shelf decides: Flase if it refuses"""
         if shelf is self._shelf:
             return False

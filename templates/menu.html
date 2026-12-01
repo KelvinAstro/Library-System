@@ -4,14 +4,16 @@
 {% set patron_items = [
   ('borrow', 'Borrow a Book'), ('return_book', 'Return a Book'),
   ('hold', 'Put a Book on Hold'), ('renew', 'Renew a Book'),
-  ('search', 'Search for Books'), ('pay', 'Pay Overdue Charges'),
+  ('search', 'Search for Books'), ('catalog', 'Full Library Catalog'),
+  ('pay', 'Pay Overdue Charges'),
   ('report', 'Print Report')] %}
 {% set librarian_items = [
-  ('patrons', 'Patron Management'),
+  ('patrons', 'Patron Management'), ('patron_list', 'All Patrons'),
   ('add_book', 'Add a Book'), ('book_status', 'Update Book Status'),
   ('remove_book', 'Delete a Book'), ('move_book', 'Move a Book'),
   ('borrow', 'Borrow a Book for a Patron'), ('return_book', 'Return a Book'),
   ('pay', 'Take a Fine Payment'), ('search', 'Search for Books'),
+  ('catalog', 'Full Library Catalog'),
   ('next_day', 'Activate Next-Day'), ('report', 'Print Report')] %}
 {% macro menu_list(items) %}
   <ul class="menu">

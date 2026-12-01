@@ -29,7 +29,7 @@
       <tr><th>Title</th><th>Author(s)</th><th>Year</th><th>ISBN</th><th>Copy</th><th>Status</th></tr>
       {% for book in books %}
       <tr><td>{{ book.title }}</td><td>{{ book.authors }}</td><td>{{ book.year }}</td>
-          <td>{{ book.isbn }}</td><td>{{ book.copy }}</td><td>{{ book.status }}</td></tr>
+          <td>{{ book.isbn }}</td><td>{{ book.copyNumber }}</td><td>{{ book.status }}</td></tr>
       {% endfor %}
     </table>
   {% endif %}

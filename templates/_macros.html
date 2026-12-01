@@ -32,10 +32,10 @@
     <p class="hint">Click a row to fill in the ISBN and copy number.</p>
     <table>
       <tr><th>Title</th><th>ISBN</th><th>Copy</th><th>Due</th><th>Status</th></tr>
-      {% for l in loans %}
-      <tr class="pick" onclick='document.getElementById("isbn").value={{ l.isbn|tojson }};document.getElementById("copyNumber").value={{ l.copy|tojson }};'>
-        <td>{{ l.title }}</td><td>{{ l.isbn }}</td><td>{{ l.copy }}</td>
-        <td>{{ l.due or '' }}</td><td>{{ l.status }}</td>
+      {% for loan in loans %}
+      <tr class="pick" onclick='document.getElementById("isbn").value={{ loan.isbn|tojson }};document.getElementById("copyNumber").value={{ loan.copyNumber|tojson }};'>
+        <td>{{ loan.title }}</td><td>{{ loan.isbn }}</td><td>{{ loan.copyNumber }}</td>
+        <td>{{ loan.due or '' }}</td><td>{{ loan.status }}</td>
       </tr>
       {% endfor %}
     </table>
